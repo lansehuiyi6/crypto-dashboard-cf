@@ -37,6 +37,12 @@ let busy = false;
 let queued = null;
 let repaint = null;
 
+/** 首页对照表用：还没读过返回 null */
+export function getPb80Read(symbol) {
+  const hit = cache.get(symbol);
+  return hit && hit.at ? hit : null;
+}
+
 export function setPb80Repaint(fn) {
   repaint = fn;
 }

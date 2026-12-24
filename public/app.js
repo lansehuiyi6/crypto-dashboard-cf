@@ -20,6 +20,8 @@ import {
   parseTradeSymbol,
 } from './ema-core.js';
 import { SCALP_SYMBOLS, evaluateScalp } from './scalp-core.js';
+import { initOverview, updateOverview } from './overview.js';
+import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
 import { loadHlSmartMoney } from './hl-live.js';
 import { initRadar, loadRadar } from './radar-live.js';
@@ -65,6 +67,10 @@ function fmtUsd(v) {
 function fmtTime(ts) {
   if (!ts) return '-';
   return new Date(Number(ts)).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
+}
+
+function clockText(ts) {
+  return new Date(ts).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
 }
 
 async function fetchJSON(url) {
@@ -410,6 +416,7 @@ async function addTempPairFromUi() {
     writeTempPairs(next);
     if (input) input.value = '';
     setTempPairMsg(`已添加 ${parsed.coin}（24h）`, 'ok');
+    location.hash = `coin/${parsed.coin}`;
     const board = lastEmaBoard ? lastEmaBoard : emptyBoard();
     // 立刻画出临时卡，再只拉这一个币对，避免 force 刷新整板
     paintEmaBoard(board, { immediate: true });
@@ -1415,6 +1422,12 @@ async function fetchCoinGeckoPrices() {
       }
     }
     lastBtcChange = data.bitcoin?.usd_24h_change;
+    const prices = {};
+    for (const [id, info] of Object.entries(COINGECKO_IDS)) {
+      if (data[id]) prices[info.name] = { usd: data[id].usd, chg: data[id].usd_24h_change };
+    }
+    if (data.xau?.usd) prices.XAU = { usd: data.xau.usd, chg: data.xau.usd_24h_change };
+    updateOverview({ prices });
     if (data.xau?.usd) {
       const priceEl = document.getElementById('xauPrice');
       const changeEl = document.getElementById('xauChange');
@@ -1429,7 +1442,7 @@ async function fetchCoinGeckoPrices() {
     setPriceStamp(data.meta);
     const header = document.getElementById('lastUpdate');
     if (header && data.meta?.fetchedAt) {
-      header.textContent = (data.meta.source === 'binance' ? '实时 ' : '更新于 ') + fmtTime(data.meta.fetchedAt);
+      header.textContent = (data.meta.source === 'binance' ? '行情 ' : '备用行情 ') + clockText(data.meta.fetchedAt);
     }
   } catch (e) {
     console.warn('Price fetch failed:', e.message);
@@ -1638,8 +1651,8 @@ function sparklineSvg(values, tone = 'up') {
     const y = h - ((v - min) / span) * (h - 2) - 1;
     return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
-  const stroke = tone === 'down' ? '#f85149' : '#3fb950';
-  return `<svg class="sparkline" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${path}" fill="none" stroke="${stroke}" stroke-width="1.5" /></svg>`;
+  const stroke = tone === 'down' ? 'var(--short)' : 'var(--long)';
+  return `<svg class="sparkline" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${path}" fill="none" style="stroke:${stroke}" stroke-width="1.5" /></svg>`;
 }
 
 function htfChipClass(row, fallback) {
@@ -2229,12 +2242,36 @@ function renderOneEmaCard(data, coin, kind = 'fixed', meta = null) {
   </article>`;
 }
 
+// 「单币详情」当前看哪个币；ALL = 全部并排
+let coinView = 'BTC';
+const inCoinView = (coin) => coinView === 'ALL' || coin === coinView;
+
+function renderCoinPicker() {
+  const box = document.getElementById('coinPicker');
+  if (!box) return;
+  const coins = Object.keys(getStrategySymbolMap());
+  if (coinView !== 'ALL' && !coins.includes(coinView)) coinView = coins[0];
+  const html = [...coins, 'ALL'].map((c) => `<a href="#coin/${escAttr(c)}"${c === coinView ? ' aria-current="true"' : ''}>${c === 'ALL' ? '全部' : escText(c)}</a>`).join('');
+  if (box.dataset.html === html) return;
+  box.dataset.html = html;
+  box.innerHTML = html;
+}
+
+function renderCoinPage() {
+  renderCoinPicker();
+  document.body.dataset.coinView = coinView === 'ALL' ? 'all' : 'one';
+  if (lastEmaBoard) renderEmaCards(lastEmaBoard);
+  renderScalpBoard();
+  renderShortSignalCards();
+}
+
 function renderEmaCards(data) {
   const box = document.getElementById('emaCards');
-  if (!box) return;
-  const fixed = Object.keys(STRATEGY_SYMBOLS);
-  const pinned = listPinnedPairs();
-  const temps = listTempPairs();
+  if (!box || currentPage() !== 'coin') return;
+  renderCoinPicker();
+  const fixed = Object.keys(STRATEGY_SYMBOLS).filter(inCoinView);
+  const pinned = listPinnedPairs().filter((p) => inCoinView(p.coin));
+  const temps = listTempPairs().filter((p) => inCoinView(p.coin));
   const fixedHtml = fixed.map((coin) => renderOneEmaCard(data, coin, 'fixed')).join('');
   const pinnedHtml = pinned.map((p) => renderOneEmaCard(data, p.coin, 'pinned', p)).join('');
   const tempHtml = temps.map((p) => renderOneEmaCard(data, p.coin, 'temp', p)).join('');
@@ -2246,7 +2283,7 @@ function renderEmaCards(data) {
     ? `<div class="ema-section-head">临时关注 <span class="ema-section-note">虚线卡片 · 24h 后自动移除 · 可转常驻</span></div>
        <div class="ema-cards ema-cards-temp">${tempHtml}</div>`
     : '';
-  box.innerHTML = `<div class="ema-cards">${fixedHtml}</div>${pinnedSection}${tempSection}`;
+  box.innerHTML = `${fixedHtml ? `<div class="ema-cards">${fixedHtml}</div>` : ''}${pinnedSection}${tempSection}`;
 }
 
 let paintBoardTimer = null;
@@ -2263,6 +2300,7 @@ function paintEmaBoard(data, opts = {}) {
     const board = lastEmaBoard;
     renderEmaCards(board);
     renderShortSignalCards();
+    updateOverview({ board, symbols: getStrategySymbolMap() });
     // 策略板刷新时不要用空 usdtD 把上方分析刷掉
     const usdt = board && board.usdtD && (board.usdtD['1h'] || board.usdtD['15m'])
       ? board.usdtD
@@ -2295,6 +2333,7 @@ function renderUsdtDBox(usdtD) {
     return;
   }
   lastUsdtDView = usdtD;
+  updateOverview({ usdtD });
   const meta = usdtD.meta || {};
   const cards = ['1h', '15m'].map((tf) => {
     const row = usdtD[tf];
@@ -2686,9 +2725,14 @@ function renderScalpCard(view) {
 }
 
 function renderScalpBoard() {
+  updateOverview({ scalp: lastScalpViews });
   const box = document.getElementById('scalpCards');
-  if (!box) return;
-  const coins = Object.keys(SCALP_SYMBOLS);
+  if (!box || currentPage() !== 'coin') return;
+  const coins = Object.keys(SCALP_SYMBOLS).filter(inCoinView);
+  if (!coins.length) {
+    box.innerHTML = `<div class="empty">超短线方向单只看 ${Object.keys(SCALP_SYMBOLS).join('、')}，不含 ${escText(coinView)}。</div>`;
+    return;
+  }
   const views = coins.map((c) => lastScalpViews[c]).filter(Boolean);
   if (!views.length) {
     box.innerHTML = '<div class="empty">正在拉 1m / OI / 资金费...</div>';
@@ -2756,6 +2800,7 @@ async function fetchOverview() {
   try {
     const ov = await fetchJSON('/api/overview');
     const usdt = ov.usdtDominance;
+    updateOverview({ market: ov });
     const delta = ov.usdtDelta;
     const pct = (v) => (Number.isFinite(Number(v)) ? Number(v).toFixed(2) + '%' : '--');
     const deltaText = Number.isFinite(delta)
@@ -3140,8 +3185,8 @@ function collectShortSignalsForRender() {
 
 function renderShortSignalCards() {
   const box = document.getElementById('signalList');
-  if (!box) return;
-  const signals = collectShortSignalsForRender();
+  if (!box || currentPage() !== 'coin') return;
+  const signals = collectShortSignalsForRender().filter((s) => inCoinView(stratKeyFromCoin(s.coin)));
   if (!signals.length) {
     box.innerHTML = '<div class="empty">等待价格快照后生成点位</div>';
     return;
@@ -4073,14 +4118,8 @@ function refreshAll(force = false) {
   fetchCoinGeckoPrices();
   loadEmaStrategy(force);
   loadScalpBoard(force, true);
-  fetchGoldPrice();
   fetchOverview();
-  loadValuescanData();
-  loadMarketSignals();
-  loadOwnSignals();
-  loadReversalSignals();
-  loadBottomReversalSignals();
-  if (typeof window.loadCreatorStudy === 'function') window.loadCreatorStudy();
+  runPageJobs(force);
   loadPb80({ force, symbols: Object.values(getStrategySymbolMap()) }).catch(() => {});
   loadHlSmartMoney().catch(() => {});
 }
@@ -4097,22 +4136,38 @@ initTradeAdviceUi();
 initRadar();
 setPb80Repaint(() => {
   if (lastEmaBoard) renderEmaCards(lastEmaBoard);
+  updateOverview();
 });
-refreshAll();
+// 只在对应分页打开时才拉，首页不为它们等
+pageJob('radar', 180000, loadValuescanData);
+pageJob('radar', 300000, () => loadOwnSignals());
+pageJob('radar', 300000, loadReversalSignals);
+pageJob('radar', 300000, loadBottomReversalSignals);
+pageJob('coin', 300000, loadMarketSignals);
+pageJob('money', 60000, fetchGoldPrice);
+pageJob('study', 60000, () => window.loadCreatorStudy?.());
+onPage((page, arg) => {
+  if (page === 'home') updateOverview();
+  if (page === 'coin') {
+    coinView = (arg || coinView).toUpperCase();
+    renderCoinPage();
+  }
+});
+updateOverview({ symbols: getStrategySymbolMap(), scalpCoins: Object.keys(SCALP_SYMBOLS) });
+initOverview();
+setTimeout(() => { // 等本文件下面的 let 都初始化完
+  initPages();
+  refreshAll();
+}, 0);
 setInterval(() => {
   loadPb80({ force: false, symbols: Object.values(getStrategySymbolMap()) }).catch(() => {});
 }, 180000);
 setInterval(() => { loadHlSmartMoney().catch(() => {}); }, 120000);
 setInterval(fetchCoinGeckoPrices, 30000);
-setInterval(fetchGoldPrice, 60000);
 setInterval(fetchOverview, 60000);
 setInterval(() => loadEmaStrategy(false), 60000);
 setInterval(() => loadScalpBoard(false, false), 20000);
 setInterval(() => loadScalpBoard(false, true), 75000);
-setInterval(loadValuescanData, 180000);
-setInterval(() => loadOwnSignals(), 300000); // 信号引擎每5分钟刷新
-setInterval(() => loadReversalSignals(), 300000); // 反转信号每5分钟刷新
-setInterval(() => loadBottomReversalSignals(), 300000); // 跌势反转信号每5分钟刷新
 
 // ============================================================
 //  涨势反转信号

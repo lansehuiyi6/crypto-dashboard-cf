@@ -5,6 +5,7 @@
 import {
   BAR_MS, TYPES, episodes, features, normalMove, parseBars, trackRecord,
 } from './radar-core.js';
+import { updateOverview } from './overview.js';
 
 const FAPI = 'https://fapi.binance.com';
 const TOP_N = 80;
@@ -157,6 +158,7 @@ function paint() {
     <div class="panel"><div class="panel-header"><h2>24 小时内已过</h2><span class="panel-count">${old.length}</span></div>
       <div class="panel-body">${old.map(rowHtml).join('') || '<div class="empty">没有</div>'}</div></div>`;
   $('radarRecord').innerHTML = recordHtml();
+  updateOverview({ radar: state.eps });
 }
 
 /** 只在出现新的已收盘 15m K 后才重新拉一轮 */
@@ -199,7 +201,10 @@ export async function loadRadar(force = false) {
     if (limited || failed > symbols.length / 2) {
       // 半套数据会让人误以为市场很安静，宁可保留上一轮
       badge.textContent = limited ? '币安限频，稍后重试' : '多数币没拉到，稍后重试';
-      if (!state.record) list.innerHTML = '<div class="empty">这一轮数据不完整，没有显示。</div>';
+      if (!state.record) {
+        list.innerHTML = '<div class="empty">这一轮数据不完整，没有显示。</div>';
+        updateOverview({ radarNote: badge.textContent });
+      }
       return;
     }
     Object.assign(state, {
@@ -210,7 +215,10 @@ export async function loadRadar(force = false) {
       + (failed ? ` · ${failed} 个失败` : '') + (noOi ? ` · ${noOi} 个缺持仓数据` : '');
   } catch (e) {
     badge.textContent = e.limited ? '币安限频，稍后重试' : '这轮没读到';
-    if (!state.record) list.innerHTML = `<div class="empty">异动雷达加载失败：${esc(e.message)}</div>`;
+    if (!state.record) {
+      list.innerHTML = `<div class="empty">异动雷达加载失败：${esc(e.message)}</div>`;
+      updateOverview({ radarNote: badge.textContent });
+    }
   } finally {
     busy = false;
   }

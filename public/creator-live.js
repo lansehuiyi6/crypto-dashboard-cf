@@ -919,8 +919,8 @@ export async function loadCreatorStudy() {
 function boot() {
   if (typeof window === 'undefined') return;
   window.loadCreatorStudy = () => { loadCreatorStudy().catch(() => {}); };
-  loadCreatorStudy().catch(() => {});
-  setInterval(() => { loadCreatorStudy().catch(() => {}); }, 60000);
+  // 定时重算由 pages.js 在「研究」页打开时触发；这里只补直接打开这一页的第一次
+  if (document.body.dataset.page === 'study') loadCreatorStudy().catch(() => {});
 }
 
 boot();

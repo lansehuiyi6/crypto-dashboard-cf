@@ -2,129 +2,122 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
   <title>加密资产短线投资看板 | Crypto Dashboard</title>
   <link rel="stylesheet" href="style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
 </head>
-<body>
+<body data-page="home">
+  <script>
+    (function () {
+      var p = location.hash.slice(1).split('/')[0];
+      if (/^(home|radar|coin|money|study)$/.test(p)) document.body.dataset.page = p;
+      try { document.documentElement.dataset.color = localStorage.getItem('cd:color') || 'green-up'; } catch (e) {}
+    })();
+  </script>
   <div id="app">
     <header class="header">
-      <div class="header-left">
-        <h1>Crypto Dashboard</h1>
-        <span class="subtitle">加密资产短线投资看板 · valuescan + 市场信号</span>
-      </div>
+      <h1>Crypto Dashboard</h1>
+      <nav class="nav" aria-label="页面">
+        <a href="#home" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9"/></svg><span>总览</span></a>
+        <a href="#radar" data-nav="radar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>异动</span></a>
+        <a href="#coin" data-nav="coin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20V8"/></svg><span>单币详情</span></a>
+        <a href="#money" data-nav="money"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 8h14M5 8l-3 6h6zM19 8l-3 6h6z"/></svg><span>聪明钱</span></a>
+        <a href="#study" data-nav="study"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg><span>研究</span></a>
+      </nav>
       <div class="header-right">
         <span id="lastUpdate" class="last-update"></span>
-        <button id="refreshBtn" class="btn-refresh">刷新数据</button>
+        <span id="scanAge" class="last-update"></span>
+        <button type="button" id="colorBtn" class="btn-refresh" title="切换涨跌和多空的颜色">绿涨红跌</button>
+        <button type="button" id="refreshBtn" class="btn-refresh">刷新</button>
       </div>
     </header>
 
-    <section class="price-bar" id="priceBar">
-      <div class="price-card"><span class="coin-label">BTC</span><span class="coin-price" id="btcPrice">--</span><span class="coin-change" id="btcChange"></span></div>
-      <div class="price-card"><span class="coin-label">ETH</span><span class="coin-price" id="ethPrice">--</span><span class="coin-change" id="ethChange"></span></div>
-      <div class="price-card"><span class="coin-label">BNB</span><span class="coin-price" id="bnbPrice">--</span><span class="coin-change" id="bnbChange"></span></div>
-      <div class="price-card"><span class="coin-label">SOL</span><span class="coin-price" id="solPrice">--</span><span class="coin-change" id="solChange"></span></div>
-      <div class="price-card"><span class="coin-label">XRP</span><span class="coin-price" id="xrpPrice">--</span><span class="coin-change" id="xrpChange"></span></div>
-      <div class="price-card"><span class="coin-label">DOGE</span><span class="coin-price" id="dogePrice">--</span><span class="coin-change" id="dogeChange"></span></div>
-      <div class="price-card price-card-gold"><span class="coin-label">XAU</span><span class="coin-price" id="xauPrice">--</span><span class="coin-change" id="xauChange"></span></div>
-    </section>
-    <div class="price-stamp" id="priceStamp"></div>
+    <main>
+    <div class="page" data-page="home">
+      <section class="ov-head">
+        <div class="ov-lead" aria-live="polite">
+          <h2 id="ovTitle">正在读取行情</h2>
+          <p id="ovText">各策略算完后，这里会直接说现在有没有可开的单。</p>
+        </div>
+        <dl class="ov-stats" id="ovStats"></dl>
+      </section>
 
-    <div class="market-stats" id="marketStats"></div>
+      <section class="ov-usdtd">
+        <div class="ov-ud" id="ovUsdtD"></div>
+        <details class="ov-fold">
+          <summary>USDT.D 完整读数和数据来源</summary>
+          <div class="usdt-d-box" id="usdtDBox">
+          <h3>USDT.D（稳定币市值占比）短线分析</h3>
+          <div class="usdt-d-note">正在加载 USDT.D…</div>
+        </div>
+        </details>
+      </section>
 
-    <div class="gold-bar" id="goldBar"></div>
+      <section class="ov-block">
+        <div class="ov-h"><h2>各策略怎么看</h2><span>实底：已成立。描边：有倾向，还在等条件。4h、1d 是大周期背景。点一行看依据。</span></div>
+        <div class="ov-table" id="ovTable" role="table" aria-label="各策略对照"></div>
+      </section>
 
-    <div class="usdt-d-box" id="usdtDBox">
-      <h3>USDT.D（稳定币市值占比）短线分析</h3>
-      <div class="usdt-d-note">正在加载 USDT.D…</div>
+      <section class="ov-detail" id="ovDetail"></section>
+
+      <div class="ov-two">
+        <section class="ov-block">
+          <div class="ov-h"><h2>正在异动</h2><span>提示波动会变大，不代表方向</span><a class="ov-more" href="#radar">全部异动</a></div>
+          <ul class="ov-list ov-radar" id="ovRadar"></ul>
+        </section>
+        <section class="ov-block">
+          <div class="ov-h"><h2>聪明钱持仓</h2><span id="ovMoneyNote"></span><a class="ov-more" href="#money">大户名单</a></div>
+          <ul class="ov-list ov-money" id="ovMoney"></ul>
+        </section>
+      </div>
     </div>
 
-    <section class="scalp-board" id="scalpBoard">
-      <div class="ema-board-header">
-        <div class="ema-board-title-row">
-          <h2>超短线方向单</h2>
-          <span class="ema-badge">15m 定方向 · 1m 进出 · 价/OI/费率</span>
-        </div>
-        <p class="ema-board-lead">先看「开单建议」：绿=可试多，红=可试空，灰=现在不开。上面三行是 1h 价/OI/费率和 15m 方向，用来解释为什么开或等。清算带是 1m 长针近似，不是热力图。每次只给一种打法。</p>
-        <details class="ema-board-help">
-          <summary>怎么读</summary>
-          <div class="ema-board-desc">
-            <p><strong>四象限：</strong>价涨+OI升+费率温和=多头趋势健康；价跌+OI升+费率温和=空头趋势健康；价涨+OI升+费率极正=多头拥挤；价跌+OI降=多头被洗；价滞+高正费率=多头猎杀风险。</p>
-            <p><strong>A 扫簇反抽：</strong>扎进长针 → 量尖峰 → CVD 不再创新极端 → 反方向，止损在针尖外侧。扫完 OI 不降、价格继续推进 = 级联，不抄。</p>
-            <p><strong>B 15m 方向上的 1m 回踩：</strong>15m 明确多/空，1m 回 VWAP 且主动单减弱。15m 走平不在 1m 硬做趋势。</p>
-            <p>建议：U 本位逐仓；BTC/ETH 杠杆 5–10 倍封顶；单笔风险 0.3%–0.5%；能挂限价就挂限价。看板不下单。</p>
-          </div>
-        </details>
+    <div class="page" data-page="radar">
+      <nav class="coin-picker" id="radarJump" aria-label="跳到栏目">
+        <button type="button" data-jump="radarSection">异动雷达</button>
+        <button type="button" data-jump="pb80Section">回踩 80</button>
+        <button type="button" data-jump="reversalSection">反转信号</button>
+        <button type="button" data-jump="valuescanSection">ValueScan</button>
+        <button type="button" data-jump="signalEngineSection">自有引擎</button>
+      </nav>
+    <section class="radar-section" id="radarSection">
+      <div class="section-kicker">独立栏 · 不写进共振、开仓资格和通知</div>
+      <div class="ema-board-title-row">
+        <h2>异动雷达 · 币安 U 本位</h2>
+        <span class="ema-badge" id="radarBadge">等待加载</span>
       </div>
-      <div class="scalp-cards" id="scalpCards">
-        <div class="empty">正在拉 1m / OI / 资金费...</div>
-      </div>
-      <div class="ema-board-note" id="scalpBoardNote"></div>
-    </section>
-
-    <section class="ema-board" id="emaBoard">
-      <div class="ema-board-header">
-        <div class="ema-board-title-row">
-          <h2>短线策略看板</h2>
-          <span class="ema-badge">1m/5m 触发确认 · 15m/1h 结构 · 4h/1d/1w 背景</span>
-          <div class="ema-notify" id="emaNotify">
-            <button type="button" class="ema-notify-btn" id="emaNotifyToggle">浏览器通知</button>
-            <button type="button" class="ema-notify-btn ghost" id="emaNotifyTest" hidden>测试</button>
-            <label class="ema-notify-arm" id="emaNotifyArmWrap" hidden>
-              <input type="checkbox" id="emaNotifyArm"> 含武装
-            </label>
-            <span class="ema-notify-status" id="emaNotifyStatus"></span>
-          </div>
+      <p class="ema-board-lead">成交额前 80 的合约，每根 15 分钟 K 收盘后，看最近 1 小时的价格、成交额、主动买卖和持仓是否同时偏离这个币自己的常态。重点看「首次触发」之后走了多少。它告诉你哪里有事发生，不告诉你该做多还是做空。</p>
+      <details class="ema-board-help">
+        <summary>怎么读</summary>
+        <div class="ema-board-desc">
+          <p><strong>增仓上攻 / 增仓下杀：</strong>放量、主动单同向、持仓增加，是新仓位在推。<strong>空头回补 / 多头平仓：</strong>放量但持仓下降，是旧仓位在离场。<strong>增仓蓄势：</strong>价格没动，持仓和主动单先动了。</p>
+          <p><strong>跟随大盘：</strong>BTC 同时同向大动，这个币的异动参考价值低。<strong>触发前已大涨：</strong>触发时 24h 已涨超 15%。</p>
+          <p>用 2026-11-25 到 12-24 的数据回测：触发后 4 小时的波动，各类中位数约为平时的 1.4 到 1.9 倍，标「强」的约 1.5 到 2.3 倍；价格继续顺着触发方向走的比例只有四到五成多。所以用来选盯哪个币，进场仍看「单币详情」里的策略卡。默认只列「强」，点一下可看全部。</p>
         </div>
-        <p class="ema-board-lead">1m 触发、5m 确认、15m/1h 结构。合成信号看开仓；穿越只是标记。MACD+KDJ / Keltner 为独立层（不进共振）。Keltner 单边过滤：15m 看 1h ADX（背景 4h），1h 看 4h ADX。开启通知后重要变化会提醒（需保持页面开启）。</p>
-        <div class="ema-temp-bar" id="emaTempBar">
-          <label class="ema-temp-label" for="emaTempSymbol">临时币对</label>
-          <input type="text" id="emaTempSymbol" class="ema-temp-input" placeholder="如 DOGE / PEPEUSDT" autocomplete="off" spellcheck="false" maxlength="20">
-          <button type="button" class="ema-temp-add-btn" id="emaTempAddBtn">添加</button>
-          <span class="ema-temp-hint">临时 24h；可转本机常驻；系统六种不变</span>
-          <span class="ema-temp-msg" id="emaTempMsg" role="status"></span>
-        </div>
-        <div class="ema-advice-bar" id="emaAdviceBar">
-          <label class="ema-advice-label" for="emaAdviceSymbol">超短线分析</label>
-          <input type="text" id="emaAdviceSymbol" class="ema-advice-input" placeholder="如 btcusdt" autocomplete="off" spellcheck="false" maxlength="20">
-          <button type="button" class="ema-advice-btn" id="emaAdviceBtn">分析</button>
-          <span class="ema-advice-hint">走 /api/trade-advice · 1m 触发 / 5m 确认 / 15m 结构</span>
-          <span class="ema-advice-msg" id="emaAdviceMsg" role="status"></span>
-        </div>
-        <div class="ema-advice-out" id="emaAdviceOut" hidden></div>
-        <details class="ema-board-help">
-          <summary>策略说明</summary>
-          <div class="ema-board-desc">
-            <p><strong>上穿/下穿56</strong>只是穿越标记，不是开仓。<strong>做多/做空</strong>才叠加 MACD 0 轴 + RSI6 过滤。</p>
-            <p><strong>AlphaTrend</strong>当方向开关。<strong>共振开仓</strong> = AT ∩（EMA 过滤 或 中轴）；开口顺势、闭口暂缓。</p>
-            <p><strong>布林(20,2)</strong>看波动环境；<strong>中轴</strong>：中轨 + EMA6/12 + 放量，止损 1.5%。</p>
-            <p><strong>多周期</strong>：1d/1w 定只做多/只做空/两边都做；4h 看强势多/多头走弱/超跌偏空；15m/1h 看收口开口与中轨；5m 确认 1m 方向；1m 收盘向上反穿 EMA56 或站回下轨才是开多时点。金叉后 K 线从布林下沿走到上沿 = 反弹多；上沿打到下沿 = 回落空。</p>
-            <p><strong>形态</strong>写在 1 分钟到周线每一档。多头排列是 7&gt;21&gt;56，空头排列是 7&lt;21&lt;56。7 和 21 都在 56 同一侧、快线还没排到最前，仍标排列并写出实际顺序，例如 21&gt;7&gt;56。金叉、死叉只指 EMA7 穿过 EMA21，并标出多久以前。上穿 56 仍单独叫穿越。周线不够画出 EMA56 时，只写 7 和 21。这行只显示，不改共振、开仓资格和回踩 80。</p>
-            <p><strong>开仓资格</strong>把 1w→1m 对照成 ✓/✕ 清单，并多一行结构通道（软项：踩着支撑带 / 卡在阻力带 / 等回踩通道）。徽章带方向：反弹多 / 回落空 / 偏多 / 偏空。预测给试多/试空/轻仓/等触发，试多试空会带 1m UT 止损价。不删下面各周期原状态，也不改共振。</p>
-            <p><strong>周线 MACD</strong>(12,26,9) 看上一根已收盘周 K 的柱：&gt;0 偏多只开多，&lt;0 偏空只开空。本周柱仅作对照（未收）。成交量用各周期已收盘 K 相对均量，并标上涨/下跌。另外单独看量能振荡：量的 EMA5 比 EMA10 高出 20 以上才标爆量。</p>
-            <p><strong>结构位</strong>只在 1 小时和 4 小时上标最近一个已确认的支撑和阻力（左右各 15 根才确认）。收盘还在支撑上是支撑有效，收盘到了下面是支撑已破；这根正好穿过去、又带着爆量，并且 EMA10 在 EMA30 的顺势一侧，才写成爆量跌破或爆量突破。同一栏再叠拐点通道（邻近拐点收成带）：支撑带 / 阻力带 / 价在通道内；收盘穿出上沿或下沿只标通道试破，没有量能过滤。卡片上先看点和带，完整句子收在「原文」里。这层不开单。</p>
-            <p><strong>1m UT Bot</strong>用 ATR(10)×1.0 跟踪止损。上穿可作 1m 触发补充（仍要 5m 跟上），列上显示 UT多/UT空和止损价。不替换 AlphaTrend，不进共振。</p>
-            <p><strong>超短线分析</strong>输入币对走 <code>/api/trade-advice</code>，按开仓资格推荐做多/做空/等待，止损优先 1m UT，止盈优先 15m/1h 结构。看板不下单，不改共振。</p>
-            <p><strong>MACD+KDJ</strong>：柱&gt;0 且 DIF&gt;DEA 入场；K/D/J 全&gt;80 离场（≠反手做空）。</p>
-            <p><strong>Keltner 回归</strong>：外轨刺破武装 → 内轨回踩入场 → 中轨止盈 / 外轨止损。单边过滤用更高周期 ADX（15m→1h，1h→4h）；≥25 慎用，&lt;20 更友好。不进共振。</p>
-          </div>
-        </details>
-      </div>
-      <div class="ema-board-body" id="emaCards">
-        <div class="empty">正在计算 1m / 5m / 15m / 1h 策略...</div>
-      </div>
-      <div class="ema-board-note" id="emaBoardNote"></div>
+      </details>
+      <div class="signal-tabs" id="radarTabs"></div>
+      <div class="radar-grid" id="radarList"><div class="loading">等待加载…</div></div>
+      <div id="radarRecord"></div>
     </section>
 
     <section class="pb80-section" id="pb80Section">
-      <div class="section-kicker">独立栏 · 不写进上面的开仓资格</div>
+      <div class="section-kicker">独立栏 · 不写进开仓资格</div>
       <div class="ema-board-title-row">
         <h2>回踩 80 · 币安 U 本位</h2>
         <span class="ema-badge" id="pb80Badge">成交额前 24</span>
       </div>
-      <p class="ema-board-lead">重点看已经收盘的 1 小时。EMA7、EMA21、EMA55 的排列和 EMA7 斜率定方向，带宽至少 3%、ADX 至少 25 定强度。进场扳机是 15 分钟回踩 EMA21，下一根 15 分钟开盘才进。4 小时只看 EMA20 是否在 EMA50 上方，日线只看 MACD 柱是否为正，这两层没有斜率，也不决定进场位置。1 分钟、5 分钟、周线不参与。下面是 24 小时成交额靠前的加密货币 U 本位永续，去掉稳定币、杠杆代币、股票和商品。黄金在上面的关注卡里单独读。</p>
-      <p class="pb80-rule">硬止损 1.8%。先碰到 +0.6% 就平掉 80%，跳空也按正好 0.6% 记。剩下 20% 从下一根起保护，止损不低于开仓价，峰值回撤 1.2%。最长拿 768 根 15 分钟。同一根里止损和止盈都碰到，算止损。ADA、ETH、SOL、BNB、DOGE、XRP、LINK、AVAX 在 2025-11-30 到 2026-10-09 的本地 K 线上是 561 笔，扣一次来回 0.08% 手续费后胜率 80.7%。原文 562 笔、再扣资金费后大约 +132 USDT。页面只读当前已收盘 K，不回放那 561 笔。</p>
+      <p class="ema-board-lead">1 小时定方向，15 分钟回踩 EMA21 才进。成交额靠前的 24 个合约里，哪些能试、哪些还在等。</p>
+      <details class="ema-board-help">
+        <summary>完整规则和回测</summary>
+        <div class="ema-board-desc">
+          <p>重点看已经收盘的 1 小时。EMA7、EMA21、EMA55 的排列和 EMA7 斜率定方向，带宽至少 3%、ADX 至少 25 定强度。进场扳机是 15 分钟回踩 EMA21，下一根 15 分钟开盘才进。4 小时只看 EMA20 是否在 EMA50 上方，日线只看 MACD 柱是否为正，这两层没有斜率，也不决定进场位置。1 分钟、5 分钟、周线不参与。下面是 24 小时成交额靠前的加密货币 U 本位永续，去掉稳定币、杠杆代币、股票和商品。黄金在「单币详情」里单独读。</p>
+          <p>硬止损 1.8%。先碰到 +0.6% 就平掉 80%，跳空也按正好 0.6% 记。剩下 20% 从下一根起保护，止损不低于开仓价，峰值回撤 1.2%。最长拿 768 根 15 分钟。同一根里止损和止盈都碰到，算止损。ADA、ETH、SOL、BNB、DOGE、XRP、LINK、AVAX 在 2025-11-30 到 2026-10-09 的本地 K 线上是 561 笔，扣一次来回 0.08% 手续费后胜率 80.7%。原文 562 笔、再扣资金费后大约 +132 USDT。页面只读当前已收盘 K，不回放那 561 笔。</p>
+        </div>
+      </details>
       <div class="pb80-grid">
         <div class="panel">
           <div class="panel-header">
@@ -151,118 +144,7 @@
       <p class="pb80-flat" id="pb80Flat">不开的币会列在这里。</p>
     </section>
 
-    <section class="hl-section" id="hlSection">
-      <div class="section-kicker">独立栏 · Hyperliquid 观测 · 不写进开仓资格、共振和通知</div>
-      <div class="ema-board-title-row">
-        <h2>Hyperliquid 聪明钱</h2>
-        <span class="ema-badge" id="hlBadge">等待扫描写入</span>
-      </div>
-      <p class="ema-board-lead">对照朋友那种 24 小时盯盘窗口：这里只看两样。天平每轮扫描重算一次（定时约 15 分钟，比对方的 4 小时更勤）。异动有门槛，每小时最多 3 条，不刷屏。这栏不写进上面的策略结果，看板不下单。</p>
-      <details class="ema-board-help">
-        <summary>怎么读</summary>
-        <div class="ema-board-desc">
-          <p><strong>聪明钱天平：</strong>官方 30 天利润榜里，有成交的前 300 个地址。先看他们现在净仓是多还是空，再用这 30 天利润当权重加总。利润大的地址对天平更沉。空仓不计入多空两侧。下面的币种条是同一套权重拆到各币。</p>
-          <p><strong>重磅异动：</strong>30 天赚 50 万美元以上的地址出现至少 25 万美元的仓位变动，记大佬出手；单次仓位变化到 100 万美元，记大单；成交方向带爆仓且名义至少 50 万美元，记爆仓。同一小时只留最重的 3 条。</p>
-          <p>地址来自 Hyperliquid 公开排行榜和清算账户。名义仓位只作对照。观测不等于信号。</p>
-        </div>
-      </details>
-      <div class="hl-grid">
-        <div class="panel">
-          <div class="panel-header">
-            <h2>⚖️ 聪明钱天平</h2>
-          </div>
-          <div class="panel-body" id="hlScale"><div class="loading">正在读快照…</div></div>
-        </div>
-        <div class="panel">
-          <div class="panel-header">
-            <h2>🚨 重磅异动</h2>
-            <span class="panel-note">每小时最多 3 条</span>
-          </div>
-          <div class="panel-body" id="hlEvents"><div class="loading">正在读快照…</div></div>
-        </div>
-      </div>
-      <p class="hl-stamp" id="hlStamp">官方 30 天利润榜 + 链上持仓。由定时扫描写入。</p>
-    </section>
-
-    <section class="creator-study" id="creatorStudy">
-      <div class="creator-study-kicker">新增独立栏 · 上面的短线策略、操作信号、反转和自有引擎都还在，这栏不写进那些结果</div>
-      <div class="ema-board-title-row">
-        <h2>博主读盘模拟</h2>
-        <span class="ema-badge" id="csLiveBadge">打开页面就会重算</span>
-      </div>
-      <p class="ema-board-lead">按两位标题里的习惯现算。每张卡先写日线结构，再写 4 小时反应，最后才是开单。打开页面、点右上角「刷新数据」，以及页面开着时每分钟，都会出一版新的。绿「试多」、红「试空」才是开单；琥珀色「等收盘」是条件还没齐，也包括日线和 4 小时不一致；灰色「不开」是今天没有单。这不是他们的原话，也不写进上面的策略结果。</p>
-      <div class="cs-limits">
-        <p>字幕仍然没有。播放器里没有字幕轨，学的是标题。学习水位按视频 id 记在 <code>data/creator-study/studied.json</code>，不按会随新片前移的播放列表序号。上次学到 zxhy 9月30日（Hy1tvue1g8Y）、Ronnie 10月1日（fPvJBFrXBZk），当时目录停在 2026-10-01 的 300 期。这次补了 zxhy 10月5日–10月23日 12 期、Ronnie 10月2日–10月22日 14 期，学到 zxhy 10月23日（_04sPZaxZ2o）、Ronnie 10月22日（FVBYGJeNM2U）。本地目录现在各 422 期。再往前用 <code>python3 scripts/cache-creator-catalog.py --start 423 --end 522</code>。他们打开字幕后，加上 <code>--try-subs</code> 才会有正文。</p>
-      </div>
-      <details class="cs-method" open>
-        <summary>两人的学习策略（分开记，不揉成一个信号）</summary>
-        <div class="cs-method-grid">
-          <div>
-            <h3>zxhy189 · 定价位，再等事件</h3>
-            <ul>
-              <li>日线定结构：吞没、半分位、塔型顶、月周缩量、收拢均线。4 小时定反应：站上均线、回踩、冲高回落。日线要空但 4 小时还站在均线上，或日线要多但 4 小时还在均线下，都改成等收盘。4 小时自己往上，不升成日线单。15 分钟是日内单，不和这张卡的日线结论混在一起。</li>
-              <li>先写死价位：挖坑、真空区、支阻互换、半分位、箱体沿。认收盘价和大阳/大阴，针尖不算站上。</li>
-              <li>低位打死不空，高位打死不多。急杀才是接筹码；支撑没守住时不抄半山腰。</li>
-              <li>强者回踩再做，弱反弹不追。突破要收盘站稳，假破可以等承接，不追破位。</li>
-              <li>更早的标题里，窄角、楔形、母子抱都是等变盘，不在里面开。缩量上涨不追；缩量却不跌，才博短反弹。</li>
-              <li>看跌吞没在半分位或上半区、并且量没缩，日线先试空，还要等 4 小时不再站在均线上。缩量吞没不追，等反抽到吞没开盘再空。低位看跌吞没不空。</li>
-              <li>低位看涨吞没才接。离开低位的看涨吞没等回踩半分，不追这根。供给区量能跟不上是诱多。冲过前高又收回是诱多，试空。洗盘结束去挑战前高，也不追。</li>
-              <li>7 线和 21 线粘在一起、价格也贴着：该死不死，等收盘站出来。21 和 56 收拢还在中间揉，不开。带量 PB 收在中间，等收盘选方向。锯齿来回、区间还窄，当震荡，不开趋势单。</li>
-              <li>塔型顶、月周缩量贴着前高：不抄底。均线下方的阳线反弹先当 ABC，不接。</li>
-              <li>坑要看承接：急杀后收回、下针收回。收在前低下方是死猫，不抄。半分位若是阳线守住可以接；同一位置的看跌吞没改空。阴 K 还在均线上方、又不是吞没，可以接。黄金低位第一根止跌先观察。</li>
-              <li>BTC 是时钟。黄金、美债、美股存储/芯片用来看风险资产是不是一起洗。事件（加息、CPI、交割）只决定何时看预定价位。</li>
-            </ul>
-          </div>
-          <div>
-            <h3>Ronnie · 一期只分辨一件事</h3>
-            <ul>
-              <li>日线看支撑破没破、这一段突破完没完。4 小时看这一脚的形态。两层不一致就等。盘整里 4 小时的上行只写在 4 小时那一行，不开日线单。</li>
-              <li>标题就是题目：横盘之后往哪边、诱多还是回踩确认、小阴是回调还是蓄力、站上之后追还是等。</li>
-              <li>第一次碰阻力，默认不是用来破的。支撑要收盘或第二脚测试，信号比单独一个价更重要。</li>
-              <li>回踩要位置、力度、速度一起对。大周期没突破完，小周期支撑只小做、多等。</li>
-              <li>跌破之后不把延伸段追成空，也不猜底。等反抽失败，或等止跌 K。</li>
-              <li>更早的标题里，支撑上的短多做完一段就收。阻力位回落、而且不是第一脚，才试空。刚突破不追。跌破前低没收回，不猜底。</li>
-              <li>半分位要第二次收住才做。下探前低又收回，第一脚先看这一扎算不算破，不直接当多。支撑反复扫、收盘没接住，仍然等反应。又一次冲高回落，不当蓄势去接。</li>
-              <li>跌破之后日线没收回，4 小时就算弹一下也不猜底，也不把延伸段追成空。多头疲软时，4 小时没站上均线，日线的多先等。</li>
-              <li>BTC 支撑有效，不等于山寨安全。比 BTC 弱一截的山寨不单开。上下都扫过、周线还没收出方向，就当猴市，管住手。</li>
-            </ul>
-          </div>
-        </div>
-      </details>
-      <div class="cs-cols">
-        <article class="cs-col cs-col-zxhy">
-          <header class="cs-col-h">
-            <h3>zxhy189 模拟</h3>
-            <span class="cs-src" id="csZxhyMeta">学到 10月23日 · 上次 9月30日</span>
-          </header>
-          <div class="cs-orders" id="csZxhyOrders">正在按最新日 K 计算…</div>
-          <div id="csZxhyCards"></div>
-        </article>
-        <article class="cs-col cs-col-ronnie">
-          <header class="cs-col-h">
-            <h3>Ronnie 模拟</h3>
-            <span class="cs-src" id="csRonnieMeta">学到 10月22日 · 上次 10月1日</span>
-          </header>
-          <div class="cs-orders" id="csRonnieOrders">正在按最新日 K 计算…</div>
-          <div id="csRonnieCards"></div>
-        </article>
-      </div>
-      <p class="cs-foot" id="csFoot">日线和 4 小时都来自币安现货，黄金用 U 本位 XAUUSDT。未收盘的 K 线会变，所以试多 / 试空在收盘前都是条件单。日线定结构，4 小时定反应。这一栏只对照两位的习惯，不构成下单指令。</p>
-    </section>
-
     <div class="short-term-stack">
-      <section class="short-section">
-        <div class="panel">
-          <div class="panel-header">
-            <h2>短线操作信号</h2>
-            <span class="panel-note">默认看操作要点；点开看 15m/1h 全文。绿=多 / 红=空</span>
-          </div>
-          <div class="panel-body panel-body-short">
-            <div id="signalList" class="short-grid"></div>
-          </div>
-        </div>
-      </section>
-
       <!-- === 涨势反转专区 === -->
       <section class="reversal-section" id="reversalSection">
         <div class="reversal-header">
@@ -293,26 +175,6 @@
         </div>
       </section>
     </div>
-
-    <section class="radar-section" id="radarSection">
-      <div class="section-kicker">独立栏 · 不写进共振、开仓资格和通知</div>
-      <div class="ema-board-title-row">
-        <h2>异动雷达 · 币安 U 本位</h2>
-        <span class="ema-badge" id="radarBadge">等待加载</span>
-      </div>
-      <p class="ema-board-lead">成交额前 80 的合约，每根 15 分钟 K 收盘后，看最近 1 小时的价格、成交额、主动买卖和持仓是否同时偏离这个币自己的常态。重点看「首次触发」之后走了多少。它告诉你哪里有事发生，不告诉你该做多还是做空。</p>
-      <details class="ema-board-help">
-        <summary>怎么读</summary>
-        <div class="ema-board-desc">
-          <p><strong>增仓上攻 / 增仓下杀：</strong>放量、主动单同向、持仓增加，是新仓位在推。<strong>空头回补 / 多头平仓：</strong>放量但持仓下降，是旧仓位在离场。<strong>增仓蓄势：</strong>价格没动，持仓和主动单先动了。</p>
-          <p><strong>跟随大盘：</strong>BTC 同时同向大动，这个币的异动参考价值低。<strong>触发前已大涨：</strong>触发时 24h 已涨超 15%。</p>
-          <p>用 2026-11-25 到 12-24 的数据回测：触发后 4 小时的波动，各类中位数约为平时的 1.4 到 1.9 倍，标「强」的约 1.5 到 2.3 倍；价格继续顺着触发方向走的比例只有四到五成多。所以用来选盯哪个币，进场仍看上面的策略卡。默认只列「强」，点一下可看全部。</p>
-        </div>
-      </details>
-      <div class="signal-tabs" id="radarTabs"></div>
-      <div class="radar-grid" id="radarList"><div class="loading">等待加载…</div></div>
-      <div id="radarRecord"></div>
-    </section>
 
     <section class="valuescan-section" id="valuescanSection">
       <div class="section-kicker">外部扫描</div>
@@ -399,6 +261,227 @@
         </div>
       </div>
     </section>
+    </div>
+
+    <div class="page" data-page="coin">
+      <nav class="coin-picker" id="coinPicker" aria-label="选择币种"></nav>
+
+    <section class="scalp-board" id="scalpBoard">
+      <div class="ema-board-header">
+        <div class="ema-board-title-row">
+          <h2>超短线方向单</h2>
+          <span class="ema-badge">15m 定方向 · 1m 进出 · 价/OI/费率</span>
+        </div>
+        <p class="ema-board-lead">先看「开单建议」：可试多、可试空，还是现在不开。上面三行是 1h 价/OI/费率和 15m 方向，用来解释为什么开或等。清算带是 1m 长针近似，不是热力图。每次只给一种打法。</p>
+        <details class="ema-board-help">
+          <summary>怎么读</summary>
+          <div class="ema-board-desc">
+            <p><strong>四象限：</strong>价涨+OI升+费率温和=多头趋势健康；价跌+OI升+费率温和=空头趋势健康；价涨+OI升+费率极正=多头拥挤；价跌+OI降=多头被洗；价滞+高正费率=多头猎杀风险。</p>
+            <p><strong>A 扫簇反抽：</strong>扎进长针 → 量尖峰 → CVD 不再创新极端 → 反方向，止损在针尖外侧。扫完 OI 不降、价格继续推进 = 级联，不抄。</p>
+            <p><strong>B 15m 方向上的 1m 回踩：</strong>15m 明确多/空，1m 回 VWAP 且主动单减弱。15m 走平不在 1m 硬做趋势。</p>
+            <p>建议：U 本位逐仓；BTC/ETH 杠杆 5–10 倍封顶；单笔风险 0.3%–0.5%；能挂限价就挂限价。看板不下单。</p>
+          </div>
+        </details>
+      </div>
+      <div class="scalp-cards" id="scalpCards">
+        <div class="empty">正在拉 1m / OI / 资金费...</div>
+      </div>
+      <div class="ema-board-note" id="scalpBoardNote"></div>
+    </section>
+
+    <section class="ema-board" id="emaBoard">
+      <div class="ema-board-header">
+        <div class="ema-board-title-row">
+          <h2>短线策略看板</h2>
+          <span class="ema-badge">1m/5m 触发确认 · 15m/1h 结构 · 4h/1d/1w 背景</span>
+          <div class="ema-notify" id="emaNotify">
+            <button type="button" class="ema-notify-btn" id="emaNotifyToggle">浏览器通知</button>
+            <button type="button" class="ema-notify-btn ghost" id="emaNotifyTest" hidden>测试</button>
+            <label class="ema-notify-arm" id="emaNotifyArmWrap" hidden>
+              <input type="checkbox" id="emaNotifyArm"> 含武装
+            </label>
+            <span class="ema-notify-status" id="emaNotifyStatus"></span>
+          </div>
+        </div>
+        <p class="ema-board-lead">1m 触发、5m 确认、15m/1h 结构。合成信号看开仓；穿越只是标记。MACD+KDJ / Keltner 为独立层（不进共振）。Keltner 单边过滤：15m 看 1h ADX（背景 4h），1h 看 4h ADX。开启通知后重要变化会提醒（需保持页面开启）。</p>
+        <div class="ema-temp-bar" id="emaTempBar">
+          <label class="ema-temp-label" for="emaTempSymbol">临时币对</label>
+          <input type="text" id="emaTempSymbol" class="ema-temp-input" placeholder="如 DOGE / PEPEUSDT" autocomplete="off" spellcheck="false" maxlength="20">
+          <button type="button" class="ema-temp-add-btn" id="emaTempAddBtn">添加</button>
+          <span class="ema-temp-hint">临时 24h；可转本机常驻；系统六种不变</span>
+          <span class="ema-temp-msg" id="emaTempMsg" role="status"></span>
+        </div>
+        <div class="ema-advice-bar" id="emaAdviceBar">
+          <label class="ema-advice-label" for="emaAdviceSymbol">超短线分析</label>
+          <input type="text" id="emaAdviceSymbol" class="ema-advice-input" placeholder="如 btcusdt" autocomplete="off" spellcheck="false" maxlength="20">
+          <button type="button" class="ema-advice-btn" id="emaAdviceBtn">分析</button>
+          <span class="ema-advice-hint">走 /api/trade-advice · 1m 触发 / 5m 确认 / 15m 结构</span>
+          <span class="ema-advice-msg" id="emaAdviceMsg" role="status"></span>
+        </div>
+        <div class="ema-advice-out" id="emaAdviceOut" hidden></div>
+        <details class="ema-board-help">
+          <summary>策略说明</summary>
+          <div class="ema-board-desc">
+            <p><strong>上穿/下穿56</strong>只是穿越标记，不是开仓。<strong>做多/做空</strong>才叠加 MACD 0 轴 + RSI6 过滤。</p>
+            <p><strong>AlphaTrend</strong>当方向开关。<strong>共振开仓</strong> = AT ∩（EMA 过滤 或 中轴）；开口顺势、闭口暂缓。</p>
+            <p><strong>布林(20,2)</strong>看波动环境；<strong>中轴</strong>：中轨 + EMA6/12 + 放量，止损 1.5%。</p>
+            <p><strong>多周期</strong>：1d/1w 定只做多/只做空/两边都做；4h 看强势多/多头走弱/超跌偏空；15m/1h 看收口开口与中轨；5m 确认 1m 方向；1m 收盘向上反穿 EMA56 或站回下轨才是开多时点。金叉后 K 线从布林下沿走到上沿 = 反弹多；上沿打到下沿 = 回落空。</p>
+            <p><strong>形态</strong>写在 1 分钟到周线每一档。多头排列是 7&gt;21&gt;56，空头排列是 7&lt;21&lt;56。7 和 21 都在 56 同一侧、快线还没排到最前，仍标排列并写出实际顺序，例如 21&gt;7&gt;56。金叉、死叉只指 EMA7 穿过 EMA21，并标出多久以前。上穿 56 仍单独叫穿越。周线不够画出 EMA56 时，只写 7 和 21。这行只显示，不改共振、开仓资格和回踩 80。</p>
+            <p><strong>开仓资格</strong>把 1w→1m 对照成 ✓/✕ 清单，并多一行结构通道（软项：踩着支撑带 / 卡在阻力带 / 等回踩通道）。徽章带方向：反弹多 / 回落空 / 偏多 / 偏空。预测给试多/试空/轻仓/等触发，试多试空会带 1m UT 止损价。不删下面各周期原状态，也不改共振。</p>
+            <p><strong>周线 MACD</strong>(12,26,9) 看上一根已收盘周 K 的柱：&gt;0 偏多只开多，&lt;0 偏空只开空。本周柱仅作对照（未收）。成交量用各周期已收盘 K 相对均量，并标上涨/下跌。另外单独看量能振荡：量的 EMA5 比 EMA10 高出 20 以上才标爆量。</p>
+            <p><strong>结构位</strong>只在 1 小时和 4 小时上标最近一个已确认的支撑和阻力（左右各 15 根才确认）。收盘还在支撑上是支撑有效，收盘到了下面是支撑已破；这根正好穿过去、又带着爆量，并且 EMA10 在 EMA30 的顺势一侧，才写成爆量跌破或爆量突破。同一栏再叠拐点通道（邻近拐点收成带）：支撑带 / 阻力带 / 价在通道内；收盘穿出上沿或下沿只标通道试破，没有量能过滤。卡片上先看点和带，完整句子收在「原文」里。这层不开单。</p>
+            <p><strong>1m UT Bot</strong>用 ATR(10)×1.0 跟踪止损。上穿可作 1m 触发补充（仍要 5m 跟上），列上显示 UT多/UT空和止损价。不替换 AlphaTrend，不进共振。</p>
+            <p><strong>超短线分析</strong>输入币对走 <code>/api/trade-advice</code>，按开仓资格推荐做多/做空/等待，止损优先 1m UT，止盈优先 15m/1h 结构。看板不下单，不改共振。</p>
+            <p><strong>MACD+KDJ</strong>：柱&gt;0 且 DIF&gt;DEA 入场；K/D/J 全&gt;80 离场（≠反手做空）。</p>
+            <p><strong>Keltner 回归</strong>：外轨刺破武装 → 内轨回踩入场 → 中轨止盈 / 外轨止损。单边过滤用更高周期 ADX（15m→1h，1h→4h）；≥25 慎用，&lt;20 更友好。不进共振。</p>
+          </div>
+        </details>
+      </div>
+      <div class="ema-board-body" id="emaCards">
+        <div class="empty">正在计算 1m / 5m / 15m / 1h 策略...</div>
+      </div>
+      <div class="ema-board-note" id="emaBoardNote"></div>
+    </section>
+
+    <div class="short-term-stack">
+      <section class="short-section">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>短线操作信号</h2>
+            <span class="panel-note">默认看操作要点；点开看 15m/1h 全文</span>
+          </div>
+          <div class="panel-body panel-body-short">
+            <div id="signalList" class="short-grid"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    </div>
+
+    <div class="page" data-page="money">
+    <section class="hl-section" id="hlSection">
+      <div class="section-kicker">独立栏 · Hyperliquid 观测 · 不写进开仓资格、共振和通知</div>
+      <div class="ema-board-title-row">
+        <h2>Hyperliquid 聪明钱</h2>
+        <span class="ema-badge" id="hlBadge">等待扫描写入</span>
+      </div>
+      <p class="ema-board-lead">对照朋友那种 24 小时盯盘窗口：这里只看两样。天平每轮扫描重算一次（定时约 15 分钟，比对方的 4 小时更勤）。异动有门槛，每小时最多 3 条，不刷屏。这栏不写进策略结果，看板不下单。</p>
+      <details class="ema-board-help">
+        <summary>怎么读</summary>
+        <div class="ema-board-desc">
+          <p><strong>聪明钱天平：</strong>官方 30 天利润榜里，有成交的前 300 个地址。先看他们现在净仓是多还是空，再用这 30 天利润当权重加总。利润大的地址对天平更沉。空仓不计入多空两侧。下面的币种条是同一套权重拆到各币。</p>
+          <p><strong>重磅异动：</strong>30 天赚 50 万美元以上的地址出现至少 25 万美元的仓位变动，记大佬出手；单次仓位变化到 100 万美元，记大单；成交方向带爆仓且名义至少 50 万美元，记爆仓。同一小时只留最重的 3 条。</p>
+          <p>地址来自 Hyperliquid 公开排行榜和清算账户。名义仓位只作对照。观测不等于信号。</p>
+        </div>
+      </details>
+      <div class="hl-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>⚖️ 聪明钱天平</h2>
+          </div>
+          <div class="panel-body" id="hlScale"><div class="loading">正在读快照…</div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>🚨 重磅异动</h2>
+            <span class="panel-note">每小时最多 3 条</span>
+          </div>
+          <div class="panel-body" id="hlEvents"><div class="loading">正在读快照…</div></div>
+        </div>
+      </div>
+      <p class="hl-stamp" id="hlStamp">官方 30 天利润榜 + 链上持仓。由定时扫描写入。</p>
+    </section>
+
+    <section class="ref-section">
+      <h2>大盘和黄金对照</h2>
+    <section class="price-bar" id="priceBar">
+      <div class="price-card"><span class="coin-label">BTC</span><span class="coin-price" id="btcPrice">--</span><span class="coin-change" id="btcChange"></span></div>
+      <div class="price-card"><span class="coin-label">ETH</span><span class="coin-price" id="ethPrice">--</span><span class="coin-change" id="ethChange"></span></div>
+      <div class="price-card"><span class="coin-label">BNB</span><span class="coin-price" id="bnbPrice">--</span><span class="coin-change" id="bnbChange"></span></div>
+      <div class="price-card"><span class="coin-label">SOL</span><span class="coin-price" id="solPrice">--</span><span class="coin-change" id="solChange"></span></div>
+      <div class="price-card"><span class="coin-label">XRP</span><span class="coin-price" id="xrpPrice">--</span><span class="coin-change" id="xrpChange"></span></div>
+      <div class="price-card"><span class="coin-label">DOGE</span><span class="coin-price" id="dogePrice">--</span><span class="coin-change" id="dogeChange"></span></div>
+      <div class="price-card price-card-gold"><span class="coin-label">XAU</span><span class="coin-price" id="xauPrice">--</span><span class="coin-change" id="xauChange"></span></div>
+    </section>
+    <div class="price-stamp" id="priceStamp"></div>
+    <div class="market-stats" id="marketStats"></div>
+    <div class="gold-bar" id="goldBar"></div>
+    </section>
+    </div>
+
+    <div class="page" data-page="study">
+    <section class="creator-study" id="creatorStudy">
+      <div class="creator-study-kicker">独立栏 · 不写进短线策略、操作信号、反转和自有引擎的结果</div>
+      <div class="ema-board-title-row">
+        <h2>博主读盘模拟</h2>
+        <span class="ema-badge" id="csLiveBadge">打开页面就会重算</span>
+      </div>
+      <p class="ema-board-lead">按两位标题里的习惯现算。每张卡先写日线结构，再写 4 小时反应，最后才是开单。打开页面、点右上角「刷新」，以及停在这一页时每分钟，都会出一版新的。「试多」「试空」才是开单；「等收盘」是条件还没齐，也包括日线和 4 小时不一致；「不开」是今天没有单。这不是他们的原话，也不写进策略结果。</p>
+      <details class="cs-method">
+        <summary>学到哪一期、字幕情况</summary>
+      <div class="cs-limits">
+        <p>字幕仍然没有。播放器里没有字幕轨，学的是标题。学习水位按视频 id 记在 <code>data/creator-study/studied.json</code>，不按会随新片前移的播放列表序号。上次学到 zxhy 9月30日（Hy1tvue1g8Y）、Ronnie 10月1日（fPvJBFrXBZk），当时目录停在 2026-10-01 的 300 期。这次补了 zxhy 10月5日–10月23日 12 期、Ronnie 10月2日–10月22日 14 期，学到 zxhy 10月23日（_04sPZaxZ2o）、Ronnie 10月22日（FVBYGJeNM2U）。本地目录现在各 422 期。再往前用 <code>python3 scripts/cache-creator-catalog.py --start 423 --end 522</code>。他们打开字幕后，加上 <code>--try-subs</code> 才会有正文。</p>
+      </div>
+      </details>
+      <details class="cs-method">
+        <summary>两人的学习策略（分开记，不揉成一个信号）</summary>
+        <div class="cs-method-grid">
+          <div>
+            <h3>zxhy189 · 定价位，再等事件</h3>
+            <ul>
+              <li>日线定结构：吞没、半分位、塔型顶、月周缩量、收拢均线。4 小时定反应：站上均线、回踩、冲高回落。日线要空但 4 小时还站在均线上，或日线要多但 4 小时还在均线下，都改成等收盘。4 小时自己往上，不升成日线单。15 分钟是日内单，不和这张卡的日线结论混在一起。</li>
+              <li>先写死价位：挖坑、真空区、支阻互换、半分位、箱体沿。认收盘价和大阳/大阴，针尖不算站上。</li>
+              <li>低位打死不空，高位打死不多。急杀才是接筹码；支撑没守住时不抄半山腰。</li>
+              <li>强者回踩再做，弱反弹不追。突破要收盘站稳，假破可以等承接，不追破位。</li>
+              <li>更早的标题里，窄角、楔形、母子抱都是等变盘，不在里面开。缩量上涨不追；缩量却不跌，才博短反弹。</li>
+              <li>看跌吞没在半分位或上半区、并且量没缩，日线先试空，还要等 4 小时不再站在均线上。缩量吞没不追，等反抽到吞没开盘再空。低位看跌吞没不空。</li>
+              <li>低位看涨吞没才接。离开低位的看涨吞没等回踩半分，不追这根。供给区量能跟不上是诱多。冲过前高又收回是诱多，试空。洗盘结束去挑战前高，也不追。</li>
+              <li>7 线和 21 线粘在一起、价格也贴着：该死不死，等收盘站出来。21 和 56 收拢还在中间揉，不开。带量 PB 收在中间，等收盘选方向。锯齿来回、区间还窄，当震荡，不开趋势单。</li>
+              <li>塔型顶、月周缩量贴着前高：不抄底。均线下方的阳线反弹先当 ABC，不接。</li>
+              <li>坑要看承接：急杀后收回、下针收回。收在前低下方是死猫，不抄。半分位若是阳线守住可以接；同一位置的看跌吞没改空。阴 K 还在均线上方、又不是吞没，可以接。黄金低位第一根止跌先观察。</li>
+              <li>BTC 是时钟。黄金、美债、美股存储/芯片用来看风险资产是不是一起洗。事件（加息、CPI、交割）只决定何时看预定价位。</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Ronnie · 一期只分辨一件事</h3>
+            <ul>
+              <li>日线看支撑破没破、这一段突破完没完。4 小时看这一脚的形态。两层不一致就等。盘整里 4 小时的上行只写在 4 小时那一行，不开日线单。</li>
+              <li>标题就是题目：横盘之后往哪边、诱多还是回踩确认、小阴是回调还是蓄力、站上之后追还是等。</li>
+              <li>第一次碰阻力，默认不是用来破的。支撑要收盘或第二脚测试，信号比单独一个价更重要。</li>
+              <li>回踩要位置、力度、速度一起对。大周期没突破完，小周期支撑只小做、多等。</li>
+              <li>跌破之后不把延伸段追成空，也不猜底。等反抽失败，或等止跌 K。</li>
+              <li>更早的标题里，支撑上的短多做完一段就收。阻力位回落、而且不是第一脚，才试空。刚突破不追。跌破前低没收回，不猜底。</li>
+              <li>半分位要第二次收住才做。下探前低又收回，第一脚先看这一扎算不算破，不直接当多。支撑反复扫、收盘没接住，仍然等反应。又一次冲高回落，不当蓄势去接。</li>
+              <li>跌破之后日线没收回，4 小时就算弹一下也不猜底，也不把延伸段追成空。多头疲软时，4 小时没站上均线，日线的多先等。</li>
+              <li>BTC 支撑有效，不等于山寨安全。比 BTC 弱一截的山寨不单开。上下都扫过、周线还没收出方向，就当猴市，管住手。</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+      <div class="cs-cols">
+        <article class="cs-col cs-col-zxhy">
+          <header class="cs-col-h">
+            <h3>zxhy189 模拟</h3>
+            <span class="cs-src" id="csZxhyMeta">学到 10月23日 · 上次 9月30日</span>
+          </header>
+          <div class="cs-orders" id="csZxhyOrders">正在按最新日 K 计算…</div>
+          <div id="csZxhyCards"></div>
+        </article>
+        <article class="cs-col cs-col-ronnie">
+          <header class="cs-col-h">
+            <h3>Ronnie 模拟</h3>
+            <span class="cs-src" id="csRonnieMeta">学到 10月22日 · 上次 10月1日</span>
+          </header>
+          <div class="cs-orders" id="csRonnieOrders">正在按最新日 K 计算…</div>
+          <div id="csRonnieCards"></div>
+        </article>
+      </div>
+      <p class="cs-foot" id="csFoot">日线和 4 小时都来自币安现货，黄金用 U 本位 XAUUSDT。未收盘的 K 线会变，所以试多 / 试空在收盘前都是条件单。日线定结构，4 小时定反应。这一栏只对照两位的习惯，不构成下单指令。</p>
+    </section>
+    </div>
+
+    </main>
 
     <footer class="footer">
       <p>价格与 EMA 策略由浏览器直连币安；自有信号引擎 / ValueScan / Hyperliquid 聪明钱由定时扫描写入。仅供参考, 不构成投资建议</p>

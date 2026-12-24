@@ -2,6 +2,8 @@
  * Hyperliquid 聪明钱观测栏。只读 /api/hl-smart-money，不写进 EMA / 短线 / 共振 / 开仓资格 / 通知。
  */
 
+import { updateOverview } from './overview.js';
+
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -160,6 +162,7 @@ export async function loadHlSmartMoney() {
     const res = await fetch('/api/hl-smart-money', { cache: 'no-store' });
     const data = await res.json();
     paint(data || {});
+    updateOverview({ hl: data || {} });
   } catch (err) {
     if (badge) badge.textContent = '这次没读到';
     scaleBox.innerHTML = `<div class="hl-empty">${esc(err.message || err)}</div>`;

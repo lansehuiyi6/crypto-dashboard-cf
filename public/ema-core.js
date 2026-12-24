@@ -892,7 +892,7 @@ export function evaluateAlphaTrend(klines, coin = '', opts = {}) {
     bull,
     bear,
     color: bull ? 'green' : 'red',
-    stateLabel: bull ? 'AT多（绿）' : bear ? 'AT空（红）' : 'AT中性',
+    stateLabel: bull ? 'AT多' : bear ? 'AT空' : 'AT中性',
     buyEvent,
     sellEvent,
     lastBuyAgo: lastBuy,
