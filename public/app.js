@@ -22,6 +22,7 @@ import {
 import { SCALP_SYMBOLS, evaluateScalp } from './scalp-core.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
 import { loadHlSmartMoney } from './hl-live.js';
+import { initRadar, loadRadar } from './radar-live.js';
 
 const KLINE_LIMIT = 160;
 const CHANNEL_KLINE_LIMIT = 320;
@@ -2784,6 +2785,22 @@ async function fetchValuescan(type) {
   }
 }
 
+/** ValueScan 的 gains 是入榜以来的「最高」涨幅，不是现在的涨幅，两个分开写 */
+function vsSinceText(from, price, maxGain) {
+  const a = Number(from);
+  const b = Number(price);
+  if (!(a > 0) || !(b > 0)) return '';
+  const max = Number(maxGain);
+  return `自 ${fmtPrice(a)} 现 ${fmtPct((b / a - 1) * 100)}${max > 0 ? `（最高 ${fmtPct(max)}）` : ''}`;
+}
+
+function vsAgeText(ts) {
+  const h = (Date.now() - Number(ts)) / 3600000;
+  if (!Number(ts) || !Number.isFinite(h)) return '';
+  if (h < 1) return '1 小时内更新';
+  return h < 48 ? `${Math.floor(h)} 小时前更新` : `${Math.floor(h / 24)} 天前更新`;
+}
+
 function renderLongShortItem(item, isLong) {
   const ranking = item.percentChangeRanking || {};
   const ch24 = ranking.percentChange24h && Number(ranking.percentChange24h.change);
@@ -2814,8 +2831,11 @@ function renderLongShortItem(item, isLong) {
   if (item.marketCapRanking) subInfo.push(`市值排名 #${item.marketCapRanking}`);
   if (ch1h !== undefined && Number.isFinite(ch1h)) subInfo.push(`1h ${fmtPct(ch1h)}`);
   if (ch7d !== undefined && Number.isFinite(ch7d)) subInfo.push(`7d ${fmtPct(ch7d)}`);
-  if (item.gains) subInfo.push(`涨幅 ${fmtPct(item.gains)}`);
-  if (item.decline) subInfo.push(`回撤 ${fmtPct(item.decline)}`);
+  const since = vsSinceText(item.oldPrice, item.price, isLong ? item.gains : 0);
+  if (since) subInfo.push(since);
+  if (item.decline) subInfo.push(`最大回撤 ${Number(item.decline).toFixed(2)}%`);
+  const age = vsAgeText(item.latestMessage?.updateTime);
+  if (age) subInfo.push(age);
 
   const latestMsg = item.latestMessage;
   if (latestMsg && latestMsg.predictType) {
@@ -2874,7 +2894,9 @@ function renderAlertItem(item) {
     }
   }
 
-  const gainsText = item.gains ? `自 ${fmtPrice(item.beginPrice)} 涨 ${fmtPct(item.gains)}` : '';
+  const gainsText = vsSinceText(item.beginPrice, item.price, item.gains);
+  const age = vsAgeText(item.updateTime);
+  if (age) subInfo.push(age);
 
   const href = `https://www.valuescan.io/token?keyword=${item.keyword}`;
 
@@ -3766,8 +3788,8 @@ async function loadOwnSignals(filter, stage) {
       ${clickableStat(s.riskAlert, '风险预警', 'riskAlert', '#ff5252')}
       <div class="signal-stat-divider"></div>
       ${clickableFilterStat(s.fomoCount, 'FOMO', 'fomo', '#e040fb')}
-      ${clickableFilterStat(s.fundMovementBullish, '资金流入', 'fundInflow', '#00e676')}
-      ${clickableFilterStat(s.fundMovementBearish, '资金流出', 'fundOutflow', '#ff5252')}
+      ${clickableFilterStat(s.fundMovementBullish, '放量上涨', 'fundInflow', '#00e676')}
+      ${clickableFilterStat(s.fundMovementBearish, '放量下跌', 'fundOutflow', '#ff5252')}
       ${lifecycleStats}
       <div class="signal-stat-divider"></div>
       <div class="signal-stat-item">
@@ -3889,7 +3911,7 @@ function renderSignalCard(sig) {
   // 资金异动标签
   let fmBadge = '';
   if (fm.type !== 'none') {
-    const fmText = fm.type === 'bullish' ? '资金流入' : '资金流出';
+    const fmText = fm.type === 'bullish' ? '放量上涨' : '放量下跌';
     const fmColor = fm.type === 'bullish' ? '#00c853' : '#d50000';
     const volInfo = fm.ratio > 0 ? ` (${fm.ratio}x均量)` : '';
     fmBadge = `<span class="signal-badge" style="background:${fmColor};color:#fff;">${fmText}${volInfo}</span>`;
@@ -4066,11 +4088,13 @@ function refreshAll(force = false) {
 document.getElementById('refreshBtn').addEventListener('click', () => {
   lastSignalData = null; // 强制刷新信号
   refreshAll(true);
+  loadRadar(true).catch(() => {});
 });
 
 initEmaNotifyUi();
 initTempPairUi();
 initTradeAdviceUi();
+initRadar();
 setPb80Repaint(() => {
   if (lastEmaBoard) renderEmaCards(lastEmaBoard);
 });

@@ -514,9 +514,11 @@ function detectFundMovement(coin, changes, volHistory) {
   // 如果有历史成交量数据，计算异常度
   let volAnomaly = 0;
   let avgVol = 0;
-  if (volHistory && volHistory.length > 5) {
-    const recentVols = volHistory.slice(-24).map(v => v[1]);
-    avgVol = recentVols.reduce((a, b) => a + b, 0) / recentVols.length;
+  // CoinGecko 的 total_volumes 每个点本身就是「滚动 24h 成交额」。
+  // 基线必须取 24h 以前的点，否则当前值和基线几乎是同一段成交，永远看不出放量。
+  if (volHistory && volHistory.length >= 72) {
+    const baseVols = volHistory.slice(0, -24).map(v => v[1]).filter(v => v > 0);
+    if (baseVols.length) avgVol = baseVols.reduce((a, b) => a + b, 0) / baseVols.length;
     if (avgVol > 0) {
       volAnomaly = (currentVol - avgVol) / avgVol; // 正数 = 放量, 负数 = 缩量
     }

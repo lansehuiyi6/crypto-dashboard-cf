@@ -294,6 +294,26 @@
       </section>
     </div>
 
+    <section class="radar-section" id="radarSection">
+      <div class="section-kicker">独立栏 · 不写进共振、开仓资格和通知</div>
+      <div class="ema-board-title-row">
+        <h2>异动雷达 · 币安 U 本位</h2>
+        <span class="ema-badge" id="radarBadge">等待加载</span>
+      </div>
+      <p class="ema-board-lead">成交额前 80 的合约，每根 15 分钟 K 收盘后，看最近 1 小时的价格、成交额、主动买卖和持仓是否同时偏离这个币自己的常态。重点看「首次触发」之后走了多少。它告诉你哪里有事发生，不告诉你该做多还是做空。</p>
+      <details class="ema-board-help">
+        <summary>怎么读</summary>
+        <div class="ema-board-desc">
+          <p><strong>增仓上攻 / 增仓下杀：</strong>放量、主动单同向、持仓增加，是新仓位在推。<strong>空头回补 / 多头平仓：</strong>放量但持仓下降，是旧仓位在离场。<strong>增仓蓄势：</strong>价格没动，持仓和主动单先动了。</p>
+          <p><strong>跟随大盘：</strong>BTC 同时同向大动，这个币的异动参考价值低。<strong>触发前已大涨：</strong>触发时 24h 已涨超 15%。</p>
+          <p>用 2026-11-25 到 12-24 的数据回测：触发后 4 小时的波动，各类中位数约为平时的 1.4 到 1.9 倍，标「强」的约 1.5 到 2.3 倍；价格继续顺着触发方向走的比例只有四到五成多。所以用来选盯哪个币，进场仍看上面的策略卡。默认只列「强」，点一下可看全部。</p>
+        </div>
+      </details>
+      <div class="signal-tabs" id="radarTabs"></div>
+      <div class="radar-grid" id="radarList"><div class="loading">等待加载…</div></div>
+      <div id="radarRecord"></div>
+    </section>
+
     <section class="valuescan-section" id="valuescanSection">
       <div class="section-kicker">外部扫描</div>
       <div class="main-grid">
@@ -351,9 +371,9 @@
           <button class="tab-btn" data-filter="bullish">看涨信号</button>
           <button class="tab-btn" data-filter="bearish">看跌信号</button>
           <button class="tab-btn" data-filter="fomo">FOMO</button>
-          <button class="tab-btn" data-filter="fundMovement">资金异动</button>
-          <button class="tab-btn" data-filter="fundInflow">资金流入</button>
-          <button class="tab-btn" data-filter="fundOutflow">资金流出</button>
+          <button class="tab-btn" data-filter="fundMovement" title="24h 成交额相对前几天均值放大，只覆盖市值前 20">放量异动</button>
+          <button class="tab-btn" data-filter="fundInflow">放量上涨</button>
+          <button class="tab-btn" data-filter="fundOutflow">放量下跌</button>
           <button class="tab-btn tab-btn-reversal" data-filter="reversal">📉 涨势反转</button>
           <button class="tab-btn tab-btn-bottom-reversal" data-filter="bottomReversal">📈 跌势反转</button>
           <span class="tab-divider"></span>

@@ -15,6 +15,20 @@ const EXPIRE_HOURS = 24;          // 24h 未更新自动过期
 const SIGNAL_THRESHOLD = 55;      // 评分 >= 55 才视为有效信号（看涨侧）
 const BEARISH_THRESHOLD = 45;     // 评分 <= 45 才视为有效信号（看跌侧）
 
+const SIDE_HYSTERESIS = 3;        // 已在一侧时，回落超过 3 分才算信号结束，避免在门槛上来回重置
+
+/**
+ * 当前评分属于哪一侧信号。prevSide 用来做迟滞。
+ * @returns {'bull'|'bear'|'none'}
+ */
+function sideOf(score, prevSide = 'none') {
+  if (score >= SIGNAL_THRESHOLD) return 'bull';
+  if (score <= BEARISH_THRESHOLD) return 'bear';
+  if (prevSide === 'bull' && score >= SIGNAL_THRESHOLD - SIDE_HYSTERESIS) return 'bull';
+  if (prevSide === 'bear' && score <= BEARISH_THRESHOLD + SIDE_HYSTERESIS) return 'bear';
+  return 'none';
+}
+
 function emptyHistory() {
   return { signals: {}, lastUpdated: null, scanCount: 0 };
 }
@@ -38,7 +52,10 @@ function trackSignals(signals, history) {
   // 更新/创建信号记录
   for (const sig of signals) {
     const sym = sig.symbol;
-    const existing = history.signals[sym];
+    const prev = history.signals[sym];
+    const side = sideOf(sig.scores.composite, prev?.side);
+    // 换边 = 新信号，重新计时
+    const existing = prev && prev.side === side ? prev : null;
 
     if (existing) {
       // 已有信号 — 更新
@@ -74,6 +91,7 @@ function trackSignals(signals, history) {
       history.signals[sym] = {
         symbol: sym,
         name: sig.name,
+        side,
         firstSeenAt: now,
         lastSeenAt: now,
         firstScore: sig.scores.composite,
@@ -324,9 +342,11 @@ function enrichWithLifecycle(signals, vsAlertMap = {}, history) {
     let vsBeginPrice = null;
     const vsData = vsAlertMap[sig.symbol?.toUpperCase()] || vsAlertMap[sig.symbol];
     if (vsData) {
-      vsGains = vsData.gains != null ? Number(vsData.gains) : null;
-      vsBeginPrice = vsData.beginPrice != null ? Number(vsData.beginPrice) : null;
-      // ValueScan 的 gains 是从信号开始到现在的总涨幅
+      vsBeginPrice = Number(vsData.beginPrice) > 0 ? Number(vsData.beginPrice) : null;
+      // ValueScan 的 gains 是入榜以来的最高涨幅，这里要的是「现在」相对入榜价的涨幅。
+      // 两边价格差 5 倍以上当作同名不同币，不引用。
+      const ratio = vsBeginPrice && sig.price > 0 ? sig.price / vsBeginPrice : null;
+      vsGains = ratio && ratio < 5 && ratio > 0.2 ? (ratio - 1) * 100 : null;
       if (vsGains != null && vsGains > 50) magnitudeScore += 3;
       else if (vsGains != null && vsGains > 20) magnitudeScore += 2;
       else if (vsGains != null && vsGains > 10) magnitudeScore += 1;
@@ -540,6 +560,7 @@ export {
   getLifecycle,
   enrichWithLifecycle,
   getHistoryStats,
+  sideOf,
   EXPIRE_HOURS,
   SIGNAL_THRESHOLD,
   BEARISH_THRESHOLD,

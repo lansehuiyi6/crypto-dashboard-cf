@@ -5,8 +5,8 @@ import {
   generateTrendingSignals,
 } from './signal-engine.js';
 import { patchMajorsFromCoin } from './market-signals.js';
-import { emptyHistory, enrichWithLifecycle, EXPIRE_HOURS } from './signal-tracker.js';
-import { applyFilter, SIGNAL_TYPE_RANGES, summarizeSignals, stageStatsFromSignals } from './filters.js';
+import { emptyHistory, enrichWithLifecycle, getLifecycle, sideOf, EXPIRE_HOURS } from './signal-tracker.js';
+import { applyFilter, summarizeSignals, stageStatsFromSignals } from './filters.js';
 import { fetchUsdtMFuturesBases, hasUsdtMFutures, toBaseSet } from './binance-futures.js';
 
 const VS_PAGE_URL = 'https://www.valuescan.io';
@@ -92,7 +92,10 @@ function emptyHistMeta() {
   return { scanCount: 0, lastUpdated: null, symbols: {} };
 }
 
-function trackOne(existing, sig, now) {
+function trackOne(prev, sig, now) {
+  const side = sideOf(sig.scores.composite, prev?.side);
+  // 换边（看涨 / 看跌 / 无信号）就是新信号，重新计时；否则「信号以来」会变成「建库以来」
+  const existing = prev && prev.side === side ? prev : null;
   if (existing) {
     existing.lastSeenAt = now;
     existing.lastScore = sig.scores.composite;
@@ -117,6 +120,7 @@ function trackOne(existing, sig, now) {
   return {
     symbol: sig.symbol,
     name: sig.name,
+    side,
     firstSeenAt: now,
     lastSeenAt: now,
     firstScore: sig.scores.composite,
@@ -339,16 +343,15 @@ export class SignalStore {
       });
     }
 
-    const rows = this.queryPublished('all', 0, '', '');
-    const signals = rows.map((r) => JSON.parse(r.payload));
-    const hist = this.loadHistSlice(signals.map((s) => s.symbol));
-    const vsAlertMap = this.getValue('vs_alert') || {};
-    const enriched = enrichWithLifecycle(signals, vsAlertMap, hist);
+    // 先用轻量列对全部币做过滤和统计，再只读入选的那些 payload。
+    // 以前是先取评分最高的 50 个再过滤，看跌 / 反转 / 资金异动几乎必然为空。
+    const all = this.lightRows();
     const futuresBases = await this.getUsdtMFuturesBases();
     const universe = futuresBases
-      ? enriched.filter((s) => hasUsdtMFutures(s.symbol, futuresBases))
-      : enriched;
-    const filtered = applyFilter(universe, filter, minScore, stage, signalType);
+      ? all.filter((s) => hasUsdtMFutures(s.symbol, futuresBases))
+      : all;
+    const picked = applyFilter(universe, filter, minScore, stage, signalType);
+    const filtered = this.loadPublished(picked.map((s) => s.symbol));
     const histBase = this.getCachedStats() || {};
     const historyStats = {
       ...histBase,
@@ -368,51 +371,46 @@ export class SignalStore {
     });
   }
 
-  queryPublished(filter, minScore, stage, signalType) {
-    let where = '1=1';
-    if (filter === 'bullish') where += ' AND score >= 55';
-    else if (filter === 'bearish') where += ' AND score <= 45';
-    else if (filter === 'fomo') where += ' AND fomo = 1';
-    else if (filter === 'fundMovement') where += " AND fund_type != 'none'";
-    else if (filter === 'fundInflow') where += " AND fund_type = 'bullish'";
-    else if (filter === 'fundOutflow') where += " AND fund_type = 'bearish'";
-    else if (filter === 'reversal') where += ' AND has_reversal = 1';
-    else if (filter === 'bottomReversal') where += ' AND has_bottom = 1';
+  /** 全部已发布信号的筛选列，字段形状和 payload 一致，可直接喂给 filters.js */
+  lightRows() {
+    return this.ctx.storage.sql.exec(`
+      SELECT symbol, score, fomo, fund_type, has_reversal, has_bottom,
+             combined_stage, tech_stage, magnitude_stage,
+             json_extract(payload, '$.reversal.strength') AS rev_strength,
+             json_extract(payload, '$.bottomReversal.strength') AS bot_strength
+      FROM scan_sig ORDER BY score DESC, symbol
+    `).toArray().map((r) => ({
+      symbol: r.symbol,
+      scores: { composite: Number(r.score) },
+      fomo: { fomo: !!r.fomo },
+      fundMovement: { type: r.fund_type || 'none' },
+      reversal: r.has_reversal ? { strength: Number(r.rev_strength) || 0 } : null,
+      bottomReversal: r.has_bottom ? { strength: Number(r.bot_strength) || 0 } : null,
+      lifecycle: {
+        combinedStage: r.combined_stage || '',
+        techStage: r.tech_stage || '',
+        magnitudeStage: r.magnitude_stage || '',
+      },
+    }));
+  }
 
-    if (minScore > 0) where += ` AND score >= ${Number(minScore) || 0}`;
-
-    if (signalType && SIGNAL_TYPE_RANGES[signalType]) {
-      const range = SIGNAL_TYPE_RANGES[signalType];
-      where += ` AND score >= ${range.min} AND score <= ${range.max}`;
+  /** 按给定顺序读完整 payload；阶段用扫描时存下的（和筛选同口径），只刷新时间类字段 */
+  loadPublished(symbols) {
+    const hist = this.loadHistSlice(symbols);
+    const out = [];
+    for (const symbol of symbols) {
+      const row = this.ctx.storage.sql.exec(
+        'SELECT payload FROM scan_sig WHERE symbol = ?',
+        symbol,
+      ).toArray()[0];
+      if (!row) continue;
+      const sig = JSON.parse(row.payload);
+      const live = getLifecycle(symbol, sig.scores.composite, hist);
+      const { stage, stageLabel, stageColor, ...fresh } = live;
+      sig.lifecycle = { stage, stageLabel, stageColor, ...(sig.lifecycle || {}), ...fresh };
+      out.push(sig);
     }
-
-    if (stage === 'initial') {
-      where += " AND combined_stage = 'emerging'";
-    } else if (stage === 'active') {
-      where += " AND combined_stage = 'active'";
-    } else if (stage === 'emerging') {
-      where += " AND (combined_stage IN ('emerging','reaccelerating') OR tech_stage = 'accelerating')";
-    } else if (stage === 'fading') {
-      where += " AND (combined_stage IN ('fading','mature') OR tech_stage IN ('fading','decelerating'))";
-    } else if (stage === 'reversing') {
-      where += " AND (combined_stage = 'reversing' OR tech_stage IN ('reversing','reversing_up'))";
-    } else if (stage === 'extended') {
-      where += " AND (combined_stage = 'extended' OR magnitude_stage = 'extended')";
-    } else if (stage === 'exhaustion') {
-      where += " AND (combined_stage = 'exhaustion' OR magnitude_stage = 'exhaustion')";
-    } else if (stage) {
-      where += ` AND combined_stage = '${stage.replace(/[^a-zA-Z0-9_]/g, '')}'`;
-    }
-
-    const order = (filter === 'bearish')
-      ? 'score ASC'
-      : (filter === 'reversal' || filter === 'bottomReversal')
-        ? 'score DESC'
-        : 'score DESC';
-
-    return this.ctx.storage.sql.exec(
-      `SELECT payload FROM scan_sig WHERE ${where} ORDER BY ${order} LIMIT 50`,
-    ).toArray();
+    return out;
   }
 
   loadHistSlice(symbols) {
@@ -475,17 +473,12 @@ export class SignalStore {
     const vsAlertMap = this.getValue('vs_alert') || {};
     const symbols = signals.map((s) => s.symbol).filter(Boolean);
     const hist = this.loadHistSlice(symbols);
-    const enriched = enrichWithLifecycle(signals, vsAlertMap, hist);
 
-    for (const sig of enriched) {
+    // 先写历史再算阶段，否则换边后的阶段会沿用上一段信号的年龄
+    for (const sig of signals) {
       if (!sig?.symbol) continue;
-      this.upsertScanNext(sig);
-      const prevRow = this.ctx.storage.sql.exec(
-        'SELECT payload FROM sig_hist WHERE symbol = ?',
-        sig.symbol,
-      ).toArray()[0];
-      const prev = prevRow ? JSON.parse(prevRow.payload) : null;
-      const tracked = trackOne(prev, sig, now);
+      const tracked = trackOne(hist.signals[sig.symbol] || null, sig, now);
+      hist.signals[sig.symbol] = tracked;
       this.ctx.storage.sql.exec(
         'INSERT OR REPLACE INTO sig_hist (symbol, payload) VALUES (?, ?)',
         sig.symbol,
@@ -498,6 +491,9 @@ export class SignalStore {
         lastScore: tracked.lastScore,
       };
     }
+
+    const enriched = enrichWithLifecycle(signals.filter((s) => s?.symbol), vsAlertMap, hist);
+    for (const sig of enriched) this.upsertScanNext(sig);
 
     meta.lastUpdated = new Date().toISOString();
     this.putValue('hist_meta', meta);
