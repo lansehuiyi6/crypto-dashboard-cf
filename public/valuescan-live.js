@@ -80,6 +80,10 @@ function strategyHtml(r, dir) {
   if (noKline.has(r.coin)) return '<p class="vs-none">币安的 K 线没读到，暂时没有策略读数</p>';
   const src = deps.boardFor(r.coin) || board;
   const read = { ...readCoin(r.coin, symbolOf(r.coin), src), board: src };
+  // 合计只数这一行看得见的六列，和首页含超短线、聪明钱的合计不同
+  const dirs = COLS.map(([k]) => read.cells[k].dir);
+  read.nL = dirs.filter((d) => d === 'long').length;
+  read.nS = dirs.filter((d) => d === 'short').length;
   if (mismatch(r, read)) return '<p class="vs-none">币安同名币的价格对不上，可能不是同一个币，不读策略</p>';
   const cells = COLS.map(([k, n]) => {
     let c = read.cells[k];

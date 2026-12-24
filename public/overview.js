@@ -218,10 +218,7 @@ function paintHead(rows) {
     title = withTrend.length
       ? `${withTrend.length} 个币有顺势的开仓条件`
       : `没有顺势的单，${coins.length} 个币只有逆势轻仓信号`;
-    text = opens.slice(0, 3).map((o) => {
-      const against = o.dir === 'long' ? o.r.nS : o.r.nL;
-      return `${o.r.coin} ${o.name}${o.act}${o.text ? `，${o.text}` : ''}${against ? `（另有 ${against} 项反向，仓位要轻）` : ''}`;
-    }).join('；') + (opens.length > 3 ? `；另有 ${opens.length - 3} 条，见下表。` : '。');
+    text = '';
   } else if (pending.length === rows.length) {
     const failed = rows.some((r) => Object.values(r.cells).includes(MISS));
     title = failed ? '行情暂时没读全' : '正在读取行情';
@@ -239,6 +236,17 @@ function paintHead(rows) {
   // 没变就不写，避免读屏反复播报
   if ($('ovTitle').textContent !== title) $('ovTitle').textContent = title;
   if ($('ovText').textContent !== text) $('ovText').textContent = text;
+  $('ovText').hidden = !text;
+  const list = $('ovOpens');
+  const html = opens.map((o) => {
+    const against = o.dir === 'long' ? o.r.nS : o.r.nL;
+    return `<li><a href="#coin/${encodeURIComponent(o.r.coin)}"><strong>${esc(o.r.coin)}</strong>
+      <span class="ov-chip is-${o.dir}${isCounter(o) ? '' : ' is-on'}">${esc(o.act)}</span>
+      <span class="ov-o-info">${esc([o.name, o.text].filter(Boolean).join(' · '))}</span>
+      <small>${against ? `${against} 项反向，仓位要轻` : '没有反向'}</small></a></li>`;
+  }).join('');
+  if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html; }
+  list.hidden = !opens.length;
 
   const m = S.market || {};
   const sc = S.hl && S.hl.scale;
