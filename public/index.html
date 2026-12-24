@@ -79,9 +79,9 @@
     <div class="page" data-page="radar">
       <nav class="coin-picker" id="radarJump" aria-label="跳到栏目">
         <button type="button" data-jump="radarSection">异动雷达</button>
+        <button type="button" data-jump="valuescanSection">ValueScan</button>
         <button type="button" data-jump="pb80Section">回踩 80</button>
         <button type="button" data-jump="reversalSection">反转信号</button>
-        <button type="button" data-jump="valuescanSection">ValueScan</button>
         <button type="button" data-jump="signalEngineSection">自有引擎</button>
       </nav>
     <section class="radar-section" id="radarSection">
@@ -102,6 +102,18 @@
       <div class="signal-tabs" id="radarTabs"></div>
       <div class="radar-grid" id="radarList"><div class="loading">等待加载…</div></div>
       <div id="radarRecord"></div>
+    </section>
+
+    <section class="valuescan-section" id="valuescanSection">
+      <div class="section-kicker">外部榜单 · 不写进共振、开仓资格和通知</div>
+      <div class="ema-board-title-row">
+        <h2>ValueScan 榜单</h2>
+        <span class="ema-badge" id="vsBadge">等待加载</span>
+        <a class="ov-more" href="https://www.valuescan.io/AIGEMs" target="_blank" rel="noopener">看原站</a>
+      </div>
+      <p class="ema-board-lead">这是免费榜，原站注明只给 8 小时前的信号，更新的信号和「精选」要登录或升级才有。每个币都附上本站短线策略看板现在的读数，用来看两边是否同向。</p>
+      <p class="vs-msg" id="vsMsg" role="status"></p>
+      <div id="vsBoard"><div class="loading">等待加载…</div></div>
     </section>
 
     <section class="pb80-section" id="pb80Section">
@@ -175,47 +187,6 @@
         </div>
       </section>
     </div>
-
-    <section class="valuescan-section" id="valuescanSection">
-      <div class="section-kicker">外部扫描</div>
-      <div class="main-grid">
-        <div class="panel">
-          <div class="panel-header">
-            <h2>ValueScan 机会看涨</h2>
-            <span class="panel-count" id="longCount">0</span>
-          </div>
-          <div class="panel-body">
-            <div id="longList" class="token-list">
-              <div class="loading">加载中...</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-header">
-            <h2>ValueScan 风险看跌</h2>
-            <span class="panel-count" id="shortCount">0</span>
-          </div>
-          <div class="panel-body">
-            <div id="shortList" class="token-list">
-              <div class="loading">加载中...</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-header">
-            <h2>ValueScan 资金异动</h2>
-            <span class="panel-count" id="alertCount">0</span>
-          </div>
-          <div class="panel-body">
-            <div id="alertList" class="token-list">
-              <div class="loading">加载中...</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
 
     <!-- === 自有信号引擎 === -->
     <section class="signal-engine-section" id="signalEngineSection">

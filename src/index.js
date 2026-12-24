@@ -51,6 +51,32 @@ async function proxyValuescan(endpoint) {
   }
 }
 
+const VS_BOARD_URL = 'https://api.valuescan.ai/api/ai-choose/zones/observation/page';
+
+/** ValueScan 新版公开榜单（观察区，免登录可见）。缓存 5 分钟；上游失败时一小时内的旧数据仍可用，带读取时间 */
+async function valuescanBoard(ctx) {
+  const cache = caches.default;
+  const key = new Request(VS_BOARD_URL, { method: 'GET' });
+  const hit = await cache.match(key);
+  const old = hit ? await hit.json().catch(() => null) : null;
+  if (old && Date.now() - old.fetchedAt < 5 * 60 * 1000) return json(old);
+  try {
+    const res = await fetch(VS_BOARD_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ page: 1, pageSize: 50 }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await res.json();
+    if (data?.code !== 200 || !Array.isArray(data.data?.list)) throw new Error('ValueScan ' + (data?.code || res.status));
+    const out = { code: 200, data: data.data, fetchedAt: Date.now() };
+    ctx.waitUntil(cache.put(key, json(out, 200, { 'Cache-Control': 'public, max-age=3600' })));
+    return json(out);
+  } catch (e) {
+    return old ? json(old) : json({ error: e.message }, 502);
+  }
+}
+
 function isUpstreamRateLimit(res, parsed) {
   if (!res.ok) return true;
   if (!parsed || typeof parsed !== 'object') return false;
@@ -139,6 +165,7 @@ async function handleApi(request, env, ctx) {
     });
   }
 
+  if (pathname === '/api/valuescan/board') return valuescanBoard(ctx);
   if (pathname === '/api/valuescan/long') {
     const snap = await readSnapshot(env);
     if (snap.valuescan?.data?.long) return json(snap.valuescan.data.long);

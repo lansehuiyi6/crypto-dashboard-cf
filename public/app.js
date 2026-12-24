@@ -25,6 +25,7 @@ import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js
 import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
 import { loadHlSmartMoney } from './hl-live.js';
 import { initRadar, loadRadar } from './radar-live.js';
+import { initValuescan, loadValuescan, paintValuescan } from './valuescan-live.js';
 
 const KLINE_LIMIT = 160;
 const CHANNEL_KLINE_LIMIT = 320;
@@ -323,7 +324,7 @@ async function validateBinanceUsdtSymbol(symbol) {
   return false;
 }
 
-async function fetchSymbolIntoBoard(board, coin, symbol, force = false) {
+async function fetchSymbolIntoBoard(board, coin, symbol, force = false, getKlines = getKlinesCached) {
   board.errors = Array.isArray(board.errors) ? board.errors : [];
   board.adx4h = board.adx4h || {};
   for (const interval of BOARD_INTERVALS) {
@@ -331,7 +332,7 @@ async function fetchSymbolIntoBoard(board, coin, symbol, force = false) {
   }
   const execJobs = EXEC_INTERVALS.map(async (interval) => {
     try {
-      const klines = await getKlinesCached(symbol, interval, force, execKlineLimit(interval));
+      const klines = await getKlines(symbol, interval, force, execKlineLimit(interval));
       const row = rowFromKlines(klines, coin, interval);
       board[interval][coin] = row;
       if (!row) board.errors.push(coin + ' ' + interval + ': 指标不足');
@@ -344,7 +345,7 @@ async function fetchSymbolIntoBoard(board, coin, symbol, force = false) {
   });
   const htfJobs = HTF_INTERVALS.map(async (interval) => {
     try {
-      const klines = await getKlinesCached(symbol, interval, force, htfKlineLimit(interval));
+      const klines = await getKlines(symbol, interval, force, htfKlineLimit(interval));
       const mk = htfFromKlines(klines, coin, interval);
       board[interval][coin] = mk;
       if (!mk) board.errors.push(coin + ' ' + interval + ': MACD+KDJ 不足');
@@ -362,7 +363,7 @@ async function fetchSymbolIntoBoard(board, coin, symbol, force = false) {
   await Promise.all([...execJobs, ...htfJobs]);
   const ltfJobs = LTF_INTERVALS.map(async (interval) => {
     try {
-      const klines = await getKlinesCached(symbol, interval, force, 160);
+      const klines = await getKlines(symbol, interval, force, 160);
       const row = ltfFromKlines(klines, coin, interval);
       board[interval][coin] = row;
       if (!row) board.errors.push(coin + ' ' + interval + ': 1m/5m 指标不足');
@@ -374,7 +375,7 @@ async function fetchSymbolIntoBoard(board, coin, symbol, force = false) {
     }
   });
   await Promise.all(ltfJobs);
-  enrichBoardLtf(board, Object.keys(getStrategySymbolMap()));
+  enrichBoardLtf(board, [...Object.keys(getStrategySymbolMap()), coin]);
   board.cached = false;
   board.fetchedAt = Date.now();
 }
@@ -382,41 +383,44 @@ async function fetchSymbolIntoBoard(board, coin, symbol, force = false) {
 async function addTempPairFromUi() {
   const input = document.getElementById('emaTempSymbol');
   const btn = document.getElementById('emaTempAddBtn');
-  const parsed = normalizeTempPairInput(input && input.value);
+  if (btn) btn.disabled = true;
+  try {
+    await addTempPair(normalizeTempPairInput(input && input.value), { input });
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+/** 返回错误文字，成功返回空串。jump=false 时留在当前页 */
+async function addTempPair(parsed, { input = null, jump = true } = {}) {
+  const fail = (text) => { setTempPairMsg(text, 'err'); return text; };
   if (!parsed) {
-    setTempPairMsg('请输入有效币对，如 DOGE', 'err');
-    return;
+    return fail('请输入有效币对，如 DOGE');
   }
   if (STRATEGY_SYMBOLS[parsed.coin]) {
-    setTempPairMsg(`${parsed.coin} 已是系统固定币对`, 'err');
-    return;
+    return fail(`${parsed.coin} 已是系统固定币对`);
   }
   if (getPinnedPairMeta(parsed.coin)) {
-    setTempPairMsg(`${parsed.coin} 已在本机常驻`, 'err');
-    return;
+    return fail(`${parsed.coin} 已在本机常驻`);
   }
   const existing = listTempPairs();
   if (existing.some((p) => p.coin === parsed.coin || p.symbol === parsed.symbol)) {
-    setTempPairMsg(`${parsed.coin} 已在临时列表`, 'err');
-    return;
+    return fail(`${parsed.coin} 已在临时列表`);
   }
   if (existing.length >= TEMP_PAIR_MAX) {
-    setTempPairMsg(`临时币对最多 ${TEMP_PAIR_MAX} 个`, 'err');
-    return;
+    return fail(`临时币对最多 ${TEMP_PAIR_MAX} 个`);
   }
-  if (btn) btn.disabled = true;
   setTempPairMsg(`正在校验 ${parsed.symbol}…`);
   try {
     const ok = await validateBinanceUsdtSymbol(parsed.symbol);
     if (!ok) {
-      setTempPairMsg(`币安未找到 ${parsed.symbol}`, 'err');
-      return;
+      return fail(`币安未找到 ${parsed.symbol}`);
     }
     const next = [...listTempPairs(), { coin: parsed.coin, symbol: parsed.symbol, addedAt: Date.now() }];
     writeTempPairs(next);
     if (input) input.value = '';
     setTempPairMsg(`已添加 ${parsed.coin}（24h）`, 'ok');
-    location.hash = `coin/${parsed.coin}`;
+    if (jump) location.hash = `coin/${parsed.coin}`;
     const board = lastEmaBoard ? lastEmaBoard : emptyBoard();
     // 立刻画出临时卡，再只拉这一个币对，避免 force 刷新整板
     paintEmaBoard(board, { immediate: true });
@@ -424,10 +428,9 @@ async function addTempPairFromUi() {
     paintEmaBoard(board, { immediate: true, notify: true });
     setEmaNote(board);
     loadPb80({ force: false, symbols: Object.values(getStrategySymbolMap()) }).catch(() => {});
+    return '';
   } catch (e) {
-    setTempPairMsg(e.message || '添加失败', 'err');
-  } finally {
-    if (btn) btn.disabled = false;
+    return fail(e.message || '添加失败');
   }
 }
 
@@ -1245,6 +1248,17 @@ async function getKlinesCached(symbol, interval, force, limit = KLINE_LIMIT) {
   const klines = await withKlineNetSlot(() => fetchKlinesClient(symbol, interval, limit));
   lsSet(key, klines);
   return klines;
+}
+
+// ValueScan 榜单的币只放内存，不占 localStorage 配额
+const memKlines = new Map();
+async function getKlinesInMemory(symbol, interval, force, limit) {
+  const key = symbol + ':' + interval;
+  const hit = memKlines.get(key);
+  if (!force && hit && Date.now() - hit.at < klineFreshMs(interval)) return hit.data;
+  const data = await withKlineNetSlot(() => fetchKlinesClient(symbol, interval, limit));
+  memKlines.set(key, { at: Date.now(), data });
+  return data;
 }
 
 async function fetchCgMcaps(id, days) {
@@ -2819,177 +2833,6 @@ async function fetchOverview() {
   }
 }
 
-async function fetchValuescan(type) {
-  try {
-    const data = await fetchJSON(`/api/valuescan/${type}`);
-    if (data.code !== 200 || !data.data) return [];
-    return data.data.list || [];
-  } catch (e) {
-    console.warn(`ValueScan ${type} fetch failed:`, e.message);
-    return null;
-  }
-}
-
-/** ValueScan 的 gains 是入榜以来的「最高」涨幅，不是现在的涨幅，两个分开写 */
-function vsSinceText(from, price, maxGain) {
-  const a = Number(from);
-  const b = Number(price);
-  if (!(a > 0) || !(b > 0)) return '';
-  const max = Number(maxGain);
-  return `自 ${fmtPrice(a)} 现 ${fmtPct((b / a - 1) * 100)}${max > 0 ? `（最高 ${fmtPct(max)}）` : ''}`;
-}
-
-function vsAgeText(ts) {
-  const h = (Date.now() - Number(ts)) / 3600000;
-  if (!Number(ts) || !Number.isFinite(h)) return '';
-  if (h < 1) return '1 小时内更新';
-  return h < 48 ? `${Math.floor(h)} 小时前更新` : `${Math.floor(h / 24)} 天前更新`;
-}
-
-function renderLongShortItem(item, isLong) {
-  const ranking = item.percentChangeRanking || {};
-  const ch24 = ranking.percentChange24h && Number(ranking.percentChange24h.change);
-  const ch7d = ranking.percentChange7d && Number(ranking.percentChange7d.change);
-  const ch1h = ranking.percentChange1h && Number(ranking.percentChange1h.change);
-
-  const badges = [];
-  if (item.score !== undefined && item.score !== '') {
-    badges.push(`<span class="badge badge-score">评分 ${item.score}</span>`);
-  }
-  if (item.fomo) badges.push(`<span class="badge badge-fomo">FOMO</span>`);
-  if (item.observe) badges.push(`<span class="badge badge-observe">观察</span>`);
-  if (item.bullishRatio !== undefined && item.bullishRatio !== null) {
-    const bull = (Number(item.bullishRatio) * 100).toFixed(0);
-    const bear = (Number(item.bearishRatio || 0) * 100).toFixed(0);
-    if (Number(item.bullishRatio) > 0) {
-      badges.push(`<span class="badge badge-bull">看涨 ${bull}%</span>`);
-    }
-    if (Number(item.bearishRatio || 0) > 0) {
-      badges.push(`<span class="badge badge-bear">看跌 ${bear}%</span>`);
-    }
-  }
-
-  const changeClass = ch24 >= 0 ? 'up' : 'down';
-  const changeText = fmtPct(ch24);
-
-  const subInfo = [];
-  if (item.marketCapRanking) subInfo.push(`市值排名 #${item.marketCapRanking}`);
-  if (ch1h !== undefined && Number.isFinite(ch1h)) subInfo.push(`1h ${fmtPct(ch1h)}`);
-  if (ch7d !== undefined && Number.isFinite(ch7d)) subInfo.push(`7d ${fmtPct(ch7d)}`);
-  const since = vsSinceText(item.oldPrice, item.price, isLong ? item.gains : 0);
-  if (since) subInfo.push(since);
-  if (item.decline) subInfo.push(`最大回撤 ${Number(item.decline).toFixed(2)}%`);
-  const age = vsAgeText(item.latestMessage?.updateTime);
-  if (age) subInfo.push(age);
-
-  const latestMsg = item.latestMessage;
-  if (latestMsg && latestMsg.predictType) {
-    const predictions = { 16: '趋势看涨', 17: '趋势看跌', 1: '短线看涨', 2: '短线看跌' };
-    const pred = predictions[latestMsg.predictType];
-    if (pred) subInfo.push(pred);
-  }
-
-  const href = `https://www.valuescan.io/token?keyword=${item.keyword}`;
-
-  return `
-    <a href="${href}" target="_blank" class="token-item">
-      <img class="token-icon" src="${item.icon || ''}" alt="" onerror="this.style.display='none'">
-      <div class="token-info">
-        <div class="token-symbol">${item.symbol || '?'}</div>
-        <div class="token-price">${fmtPrice(item.price)} ${subInfo.length ? '· ' + subInfo.join(' · ') : ''}</div>
-      </div>
-      <div class="token-meta">
-        <div class="token-change ${changeClass}">${changeText}</div>
-        <div class="token-badges">${badges.join('')}</div>
-      </div>
-    </a>`;
-}
-
-function renderAlertItem(item) {
-  const ch24 = Number(item.percentChange24h);
-  const badges = [];
-  if (item.alpha) badges.push(`<span class="badge badge-alpha">Alpha</span>`);
-  if (item.fomo) badges.push(`<span class="badge badge-fomo">FOMO</span>`);
-  if (item.fomoEscalation) badges.push(`<span class="badge badge-fomo">FOMO升级</span>`);
-  if (item.observe) badges.push(`<span class="badge badge-observe">观察</span>`);
-  if (item.bullishRatio !== undefined && item.bullishRatio !== null) {
-    const bull = (Number(item.bullishRatio) * 100).toFixed(0);
-    badges.push(`<span class="badge badge-bull">看涨 ${bull}%</span>`);
-  }
-
-  const changeClass = ch24 >= 0 ? 'up' : 'down';
-
-  const subInfo = [];
-  if (item.number24h !== undefined && item.number24h !== null) {
-    subInfo.push(`24h异动 ${item.number24h}次`);
-  }
-  if (item.numberNot24h !== undefined && item.numberNot24h !== null) {
-    subInfo.push(`非24h ${item.numberNot24h}次`);
-  }
-  subInfo.push(`市值 ${fmtUsd(item.marketCap)}`);
-
-  const latest = item.latestMessage;
-  if (latest && latest.extField) {
-    const ext = latest.extField;
-    if (ext.fiveTradeAmountChange) {
-      subInfo.push(`5min额变 ${fmtUsd(ext.fiveTradeAmountChange)}`);
-    }
-    if (ext.tradeAmount24H) {
-      subInfo.push(`24h额 ${fmtUsd(ext.tradeAmount24H)}`);
-    }
-  }
-
-  const gainsText = vsSinceText(item.beginPrice, item.price, item.gains);
-  const age = vsAgeText(item.updateTime);
-  if (age) subInfo.push(age);
-
-  const href = `https://www.valuescan.io/token?keyword=${item.keyword}`;
-
-  return `
-    <a href="${href}" target="_blank" class="token-item">
-      <img class="token-icon" src="${item.icon || ''}" alt="" onerror="this.style.display='none'">
-      <div class="token-info">
-        <div class="token-symbol">${item.symbol || '?'}</div>
-        <div class="token-price">${fmtPrice(item.price)} ${gainsText ? '· ' + gainsText : ''}</div>
-        <div class="token-price" style="margin-top:2px;">${subInfo.join(' · ')}</div>
-      </div>
-      <div class="token-meta">
-        <div class="token-change ${changeClass}">${fmtPct(ch24)}</div>
-        <div class="token-badges">${badges.join('')}</div>
-      </div>
-    </a>`;
-}
-
-function renderTokenList(containerId, items, type) {
-  const container = document.getElementById(containerId);
-  if (items === null) {
-    container.innerHTML = '<div class="empty">获取失败,请稍后刷新</div>';
-    return;
-  }
-  if (!items.length) {
-    container.innerHTML = '<div class="empty">暂无数据</div>';
-    return;
-  }
-  const renderer = type === 'alert' ? renderAlertItem : (item) => renderLongShortItem(item, type === 'long');
-  container.innerHTML = items.map(renderer).join('');
-}
-
-async function loadValuescanData() {
-  const [longItems, shortItems, alertItems] = await Promise.all([
-    fetchValuescan('long'),
-    fetchValuescan('short'),
-    fetchValuescan('alert'),
-  ]);
-
-  renderTokenList('longList', longItems, 'long');
-  renderTokenList('shortList', shortItems, 'short');
-  renderTokenList('alertList', alertItems, 'alert');
-
-  document.getElementById('longCount').textContent = longItems ? longItems.length : '--';
-  document.getElementById('shortCount').textContent = shortItems ? shortItems.length : '--';
-  document.getElementById('alertCount').textContent = alertItems ? alertItems.length : '--';
-}
-
 let lastShortSignals = [];
 let lastEmaBoard = null;
 
@@ -4137,9 +3980,17 @@ initRadar();
 setPb80Repaint(() => {
   if (lastEmaBoard) renderEmaCards(lastEmaBoard);
   updateOverview();
+  paintValuescan();
+});
+initValuescan({
+  boardFor: (coin) => (lastEmaBoard && lastEmaBoard['1m'] && lastEmaBoard['1m'][coin] ? lastEmaBoard : null),
+  isWatched: (coin) => Boolean(getStrategySymbolMap()[coin]),
+  readInto: (board, coin, symbol) => fetchSymbolIntoBoard(board, coin, symbol, false, getKlinesInMemory),
+  loadPb80: (symbols) => { loadPb80({ symbols }).catch(() => {}); },
+  addPair: (coin, symbol) => addTempPair({ coin, symbol }, { jump: false }),
 });
 // 只在对应分页打开时才拉，首页不为它们等
-pageJob('radar', 180000, loadValuescanData);
+pageJob('radar', 180000, loadValuescan);
 pageJob('radar', 300000, () => loadOwnSignals());
 pageJob('radar', 300000, loadReversalSignals);
 pageJob('radar', 300000, loadBottomReversalSignals);

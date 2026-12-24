@@ -25,12 +25,12 @@ const S = {
 let timer = null;
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
 const word = (d) => (d === 'long' ? '多' : d === 'short' ? '空' : '');
 
-function px(n) {
+export function px(n) {
   const v = Number(n);
   if (!Number.isFinite(v) || v <= 0) return '--';
   if (v >= 1000) return v.toLocaleString('en-US', { maximumFractionDigits: v >= 10000 ? 0 : 1 });
@@ -38,7 +38,7 @@ function px(n) {
   return v.toPrecision(4);
 }
 
-function pct(n, d = 2) {
+export function pct(n, d = 2) {
   const v = Number(n);
   return n != null && Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v.toFixed(d)}%` : '--';
 }
@@ -52,7 +52,7 @@ function money(n) {
   return `$${(v / 1e3).toFixed(0)}K`;
 }
 
-function ago(t) {
+export function ago(t) {
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
   if (m < 60) return `${m} 分钟前`;
   const h = Math.floor(m / 60);
@@ -128,8 +128,9 @@ function hlCell(coin) {
   return word(c.lean) ? cell(c.lean, true, word(c.lean), tip) : cell('', false, '均衡', tip);
 }
 
-function readCoin(coin, symbol) {
-  const b = S.board || {};
+/** board 不传就用首页那份；ValueScan 栏传自己的 */
+export function readCoin(coin, symbol, board = S.board) {
+  const b = board || {};
   const at = (tf) => b[tf] && b[tf][coin];
   const v = S.scalp[coin];
   const pbHit = getPb80Read(symbol);
@@ -165,7 +166,7 @@ function readCoin(coin, symbol) {
   const nS = dirs.filter((d) => d === 'short').length;
   const pending = [['scalp', '超短线'], ['ltf', '1m/5m'], ['m15', '15m'], ['h1', '1h'], ['h4', '4h'], ['d1', '1d'], ['pb80', '回踩 80']]
     .filter(([k]) => cells[k] === LOADING || cells[k] === MISS).map(([, n]) => n);
-  return { coin, symbol, cells, f, v, pb: pbHit && pbHit.read, opens, nL, nS, pending, price: priceOf(coin) };
+  return { coin, symbol, cells, f, v, pb: pbHit && pbHit.read, pbErr: Boolean(pbHit && !pbHit.read), opens, nL, nS, pending, price: priceOf(coin) };
 }
 
 function priceOf(coin) {
@@ -200,17 +201,23 @@ function sumOf(r) {
   return ['没方向', ''];
 }
 
-const chip = (c) => `<span class="ov-chip${c.dir ? ` is-${c.dir}` : ''}${c.on ? ' is-on' : ''}" title="${esc(c.tip || '')}">${esc(c.text)}</span>`;
-const tone = (n) => (n > 0 ? 'rise' : n < 0 ? 'fall' : '');
+export const chip = (c) => `<span class="ov-chip${c.dir ? ` is-${c.dir}` : ''}${c.on ? ' is-on' : ''}" title="${esc(c.tip || '')}">${esc(c.text)}</span>`;
+export const tone = (n) => (n > 0 ? 'rise' : n < 0 ? 'fall' : '');
 
 function paintHead(rows) {
   const opens = rows.flatMap((r) => r.opens.map((o) => ({ ...o, r })));
   const pending = rows.filter((r) => r.pending.length);
   const coins = [...new Set(opens.map((o) => o.r.coin))];
+  // 反向的列不少于同向的列，就是逆着多数周期做
+  const isCounter = (o) => (o.dir === 'long' ? o.r.nS >= o.r.nL : o.r.nL >= o.r.nS);
+  const withTrend = [...new Set(opens.filter((o) => !isCounter(o)).map((o) => o.r.coin))];
   let title;
   let text;
   if (opens.length) {
-    title = `${coins.length} 个币有策略满足开仓条件`;
+    opens.sort((a, b) => isCounter(a) - isCounter(b));
+    title = withTrend.length
+      ? `${withTrend.length} 个币有顺势的开仓条件`
+      : `没有顺势的单，${coins.length} 个币只有逆势轻仓信号`;
     text = opens.slice(0, 3).map((o) => {
       const against = o.dir === 'long' ? o.r.nS : o.r.nL;
       return `${o.r.coin} ${o.name}${o.act}${o.text ? `，${o.text}` : ''}${against ? `（另有 ${against} 项反向，仓位要轻）` : ''}`;

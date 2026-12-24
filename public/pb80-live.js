@@ -288,7 +288,10 @@ async function mapPool(items, n, fn) {
 
 export async function loadPb80({ force = false, symbols = [] } = {}) {
   if (busy) {
-    queued = { force: !!(queued && queued.force) || force, symbols };
+    queued = {
+      force: !!(queued && queued.force) || force,
+      symbols: [...new Set([...(queued ? queued.symbols : []), ...symbols])],
+    };
     return;
   }
   const badge = document.getElementById('pb80Badge');

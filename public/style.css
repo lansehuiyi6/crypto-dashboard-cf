@@ -3900,6 +3900,54 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .ov-bar i:last-child { flex: 1; background: var(--short); }
 .ov-list li.ov-empty { display: block; color: var(--text-secondary); }
 
+/* ValueScan 榜单：左边是榜单数据，右边是本站策略读数 */
+.vs-group { margin: 14px 0 0; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-secondary); overflow: hidden; }
+.vs-group h3 { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px; font-size: 16px; background: var(--bg-tertiary); }
+.vs-group h3 small, .vs-coin small, .vs-facts small, .vs-facts dt { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+.vs-group .is-long { color: var(--long); }
+.vs-group .is-short { color: var(--short); }
+.vs-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 5fr) minmax(0, 6fr) 100px;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-color);
+  font-variant-numeric: tabular-nums;
+}
+.vs-coin { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.vs-coin > div { min-width: 0; }
+.vs-coin img { flex: none; border-radius: 50%; }
+.vs-coin strong { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.vs-coin small span { white-space: nowrap; }
+.vs-facts { display: grid; grid-template-columns: 1.1fr 1.1fr 1.2fr 0.6fr; gap: 6px 12px; }
+.vs-facts dd small { display: block; }
+.vs-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.vs-cells .ov-cell { display: flex; flex-direction: column; gap: 3px; }
+.vs-cells .ov-cell em { display: block; font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.vs-cells .ov-chip { min-width: 0; width: 100%; padding: 2px; }
+.vs-verdict { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; font-size: 13px; color: #c3ccd6; }
+.vs-act, .vs-more { font: inherit; font-size: 13px; color: var(--blue); background: transparent; cursor: pointer; }
+.vs-act { display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 8px; border: 1px solid #3a5273; border-radius: 8px; text-decoration: none; white-space: nowrap; }
+.vs-act:disabled { opacity: 0.6; cursor: default; }
+.vs-more { display: block; width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--border-color); }
+.vs-none { margin: 0; padding: 12px 16px; font-size: 13px; color: var(--text-secondary); }
+.vs-strat .vs-none { padding: 0; }
+.vs-msg { margin: 6px 0 0; font-size: 13px; color: var(--text-primary); }
+.vs-msg:empty { display: none; }
+@media (max-width: 1120px) {
+  .vs-row { grid-template-columns: 150px minmax(0, 1fr) 100px; }
+  .vs-do { grid-column: 3; grid-row: 1; }
+  .vs-strat { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .vs-row { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; }
+  .vs-do { grid-column: 2; }
+  .vs-act { min-height: 44px; padding: 0 12px; }
+  .vs-facts { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vs-cells .ov-cell em { font-size: 11px; }
+}
+
 /* 13 寸 Mac 半屏、iPad */
 @media (max-width: 1180px) {
   .header { flex-wrap: wrap; }
