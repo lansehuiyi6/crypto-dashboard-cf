@@ -22,6 +22,11 @@ export const ACTIVE_BARS = 16; // 最近一次触发在 4 小时内算「进行�
 export const LIMITS = { rvol: 2.5, flow: 1.5, oi: 1.5, move: 1.5 };
 export const STRONG = { rvol: 3.5, flow: 2, oi: 2, move: 2 };
 
+// 触发时的处境。阈值来自 2026-11-28 ~ 12-26 的检验，见 docs/STRATEGIES.md 第 14 节
+export const W4 = 16;          // 4 小时
+export const BTC_SAME = 0.003; // BTC 4 小时同向走了 0.3% 以上，算跟随大盘
+export const LATE_FLOW = 1.5;  // 同向主动净买已持续 4 小时，算已经走了一段
+
 export const TYPES = {
   up_open: { label: '增仓上攻', side: 1, text: '放量上涨，主动买盘占优，持仓同步增加，是新资金在推。' },
   dn_open: { label: '增仓下杀', side: -1, text: '放量下跌，主动卖盘占优，持仓同步增加，是新空单在压。' },
@@ -80,6 +85,9 @@ export function features(bars, oiHist) {
   const pr2 = prefix(n, (i) => ret[i] ** 2);
   const pf = prefix(n, sumN);
   const pf2 = prefix(n, (i) => sumN(i) ** 2);
+  const sumN4 = (i) => pn[i + 1] - pn[Math.max(0, i + 1 - W4)];
+  const pg = prefix(n, sumN4);
+  const pg2 = prefix(n, (i) => sumN4(i) ** 2);
   const po2 = prefix(n, (i) => (oiChg(i) || 0) ** 2);
   const poN = prefix(n, (i) => (oiChg(i) == null ? 0 : 1));
 
@@ -95,6 +103,12 @@ export function features(bars, oiHist) {
     const so = oN >= BASE / 2 ? Math.sqrt((po2[e] - po2[s]) / oN) : 0;
     const o4 = oiChg(i);
     const r4 = bars[i].c / bars[i - W].c - 1;
+    // 4 小时净买的基线到这 4 小时开始前为止，同样取 2 天
+    const e4 = i - W4 + 1;
+    const s4 = Math.max(W4, e4 - BASE);
+    const n4 = e4 - s4;
+    const mg = (pg[e4] - pg[s4]) / n4;
+    const sg = Math.sqrt(Math.max(0, (pg2[e4] - pg2[s4]) / n4 - mg * mg));
     if (!(sigma > 0) || !(meanQ > 0) || !(sf > 0)) continue;
     out.push({
       i,
@@ -108,6 +122,8 @@ export function features(bars, oiHist) {
       o4,
       oz: o4 == null || !(so > 0) ? null : o4 / so,
       sigma,
+      f4: sg > 0 ? sumN4(i) / sg : null,
+      r16: bars[i].c / bars[i - W4].c - 1,
       d24: i >= 96 ? bars[i].c / bars[i - 96].c - 1 : null,
     });
   }
@@ -135,12 +151,17 @@ export function episodes(symbol, bars, feats, btcFeat = null) {
     }
     const btc = btcFeat?.get(x.t);
     const side = TYPES[type].side;
+    const withBtc = !!(btc && side && symbol !== 'BTCUSDT' && btc.r16 * side > BTC_SAME);
+    const late = !!(side && x.f4 != null && x.f4 * side > LATE_FLOW);
     const ep = {
       symbol, type, side, strong, hits: 1,
       i: x.i, lastHit: x.i, lastI: x.i,
       t: x.t, lastT: x.t,
       price: x.price, r4: x.r4, rv: x.rv, net: x.net, o4: x.o4, d24: x.d24, sigma: x.sigma,
-      withBtc: !!(btc && side && Math.abs(btc.mv) > LIMITS.move && Math.sign(btc.mv) === side),
+      withBtc,
+      late,
+      // 不靠大盘、也不是走了一段才触发的
+      fresh: !!(btc && side && x.f4 != null && symbol !== 'BTCUSDT' && !withBtc && !late),
     };
     open[type] = ep;
     list.push(ep);
@@ -192,4 +213,14 @@ export function trackRecord(eps, normals) {
     };
   }
   return out;
+}
+
+/** 独立启动和其余有方向的异动，4 小时后顺着触发方向的各占多少 */
+export function freshRecord(eps) {
+  const done = eps.filter((e) => e.side && e.after != null && e.symbol !== 'BTCUSDT');
+  const rate = (list) => ({
+    n: list.length,
+    follow: list.length ? list.filter((e) => e.after * e.side > 0).length / list.length : null,
+  });
+  return { fresh: rate(done.filter((e) => e.fresh)), rest: rate(done.filter((e) => !e.fresh)) };
 }

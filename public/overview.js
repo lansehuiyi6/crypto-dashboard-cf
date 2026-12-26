@@ -155,9 +155,13 @@ export function readCoin(coin, symbol, board = S.board) {
   if (v && v.advice && v.advice.canOpen) {
     opens.push({ name: '超短线', dir: v.advice.cls, act: `试${word(v.advice.cls)}`, text: `限价 ${px(v.advice.entry)}，止损 ${px(v.advice.stop)}` });
   }
+  let stopWait = false;
   if (f && word(f.pred.dir)) {
     const ut = at('1m') && at('1m').ut;
-    opens.push({ name: '开仓资格', dir: f.pred.dir, act: f.pred.label, text: ut && ut.stopText ? `止损参考 ${ut.stopText}` : '' });
+    const has = ut && Number.isFinite(ut.stop) && Number.isFinite(ut.src);
+    // 做多时止损线在现价上方（或做空时在下方）就没有止损可用，先不算可开
+    stopWait = Boolean(has && (f.pred.dir === 'long' ? ut.stop >= ut.src : ut.stop <= ut.src));
+    if (!stopWait) opens.push({ name: '开仓资格', dir: f.pred.dir, act: f.pred.label, text: has ? `止损参考 $${px(ut.stop)}` : '' });
   }
   if (pbHit && pbHit.read && pbHit.read.state === 'entry') {
     opens.push({ name: '回踩 80', dir: pbHit.read.dir === 1 ? 'long' : 'short', act: pbHit.read.label, text: '下一根 15 分钟开盘进，止损 1.8%' });
@@ -168,7 +172,7 @@ export function readCoin(coin, symbol, board = S.board) {
   const nS = dirs.filter((d) => d === 'short').length;
   const pending = [['scalp', '超短线'], ['ltf', '1m/5m'], ['m15', '15m'], ['h1', '1h'], ['h4', '4h'], ['d1', '1d'], ['pb80', '回踩 80']]
     .filter(([k]) => cells[k] === LOADING || cells[k] === MISS).map(([, n]) => n);
-  return { coin, symbol, cells, f, v, pb: pbHit && pbHit.read, pbErr: Boolean(pbHit && !pbHit.read), opens, nL, nS, pending, price: priceOf(coin) };
+  return { coin, symbol, cells, f, v, pb: pbHit && pbHit.read, pbErr: Boolean(pbHit && !pbHit.read), opens, stopWait, nL, nS, pending, price: priceOf(coin) };
 }
 
 function priceOf(coin) {
@@ -189,6 +193,7 @@ export function missText(r) {
     return `1m ${verb} ${level[2].replace(/[.,]$/, '')}`;
   }
   const p = r.f && r.f.pred;
+  if (r.stopWait) return `1m 止损线翻到${r.f.pred.dir === 'long' ? '现价下方' : '现价上方'}`;
   if (p && p.label === '等5m确认') return '5m 跟上 1m';
   if (p && p.label === '等1m触发') return `1m 出现做${word(r.f.side)}触发`;
   if (r.pb && r.pb.state === 'wait') return '15m 回踩 EMA21';

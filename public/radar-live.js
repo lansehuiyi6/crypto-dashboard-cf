@@ -3,9 +3,11 @@
  * 独立栏：不写进共振 / 开仓资格 / 通知。
  */
 import {
-  BAR_MS, TYPES, episodes, features, normalMove, parseBars, trackRecord,
+  BAR_MS, TYPES, episodes, features, freshRecord, normalMove, parseBars, trackRecord,
 } from './radar-core.js';
+import { pageJob } from './pages.js';
 import { updateOverview } from './overview.js';
+import { GROUPS, valuescanRows } from './valuescan-live.js';
 
 const FAPI = 'https://fapi.binance.com';
 const TOP_N = 80;
@@ -20,7 +22,7 @@ const EXCLUDE = new Set([
 
 const state = {
   eps: [], record: null, loadedBar: 0, scanned: 0, failed: 0, noOi: 0,
-  funding: new Map(), universe: null, universeAt: 0, filter: 'all', strong: true,
+  funding: new Map(), universe: null, universeAt: 0, filter: 'all', strong: true, vs: null,
 };
 let busy = false;
 
@@ -101,7 +103,8 @@ async function readSymbol(symbol) {
 
 function flags(ep) {
   const out = [];
-  if (ep.withBtc) out.push(['跟随大盘', '同一时间 BTC 也在同向大幅波动，不是这个币自己的事']);
+  if (ep.withBtc) out.push(['跟随大盘', 'BTC 最近 4 小时也在同向走。检验里这类触发后更容易走回头路']);
+  if (ep.late) out.push([ep.side > 0 ? '买盘已持续 4 小时' : '卖盘已持续 4 小时', '同方向的主动单早就开始了，触发时已经走了一段']);
   if (ep.side > 0 && ep.d24 > 0.15) out.push(['触发前已大涨', `触发时 24h 已 ${pct(ep.d24)}，追进去的位置不好`]);
   if (ep.side < 0 && ep.d24 < -0.15) out.push(['触发前已大跌', `触发时 24h 已 ${pct(ep.d24)}`]);
   const f = state.funding.get(ep.symbol);
@@ -113,7 +116,8 @@ function flags(ep) {
 function rowHtml(ep) {
   const type = TYPES[ep.type];
   const cls = ep.side > 0 ? 'long' : ep.side < 0 ? 'short' : 'watch';
-  const fl = flags(ep).map(([t, tip]) => `<span class="radar-flag" title="${esc(tip)}">${esc(t)}</span>`).join('');
+  const fl = (ep.fresh ? '<span class="radar-flag is-fresh" title="BTC 没有同向带动，同方向的主动单也是刚开始">独立启动</span>' : '')
+    + flags(ep).map(([t, tip]) => `<span class="radar-flag" title="${esc(tip)}">${esc(t)}</span>`).join('');
   return `<article class="radar-row${ep.active ? ' is-active' : ''}">
     <div class="radar-row-h">
       <a class="radar-sym" href="https://www.binance.com/zh-CN/futures/${esc(ep.symbol)}" target="_blank" rel="noopener">${esc(coinOf(ep.symbol))}</a>
@@ -127,6 +131,29 @@ function rowHtml(ep) {
   </article>`;
 }
 
+/** 24 小时内的雷达异动，和 ValueScan 免费榜现在还在追踪的币，有哪些是同一个 */
+function overlapHtml() {
+  if (!state.vs) return '';
+  const rows = [];
+  for (const r of state.vs) {
+    const eps = state.eps.filter((e) => [`${r.coin}USDT`, `1000${r.coin}USDT`].includes(e.symbol) && Date.now() - e.lastT < SHOW_MS);
+    if (!eps.length) continue;
+    const ep = eps.sort((a, b) => b.t - a.t)[0];
+    const g = GROUPS.find((x) => r.groups.includes(x.id));
+    if (g) rows.push({ r, ep, g });
+  }
+  const note = '<p class="radar-note">重复不等于更可信：检验 11/28 到 12/26 的数据，雷达上涨类异动出现前 4 小时内 ValueScan 也推过异动看涨的有 65 次，12 小时后继续涨的占 29%；ValueScan 没推过的 683 次占 44%。两边都亮更像已经热起来了，别因此加仓。</p>';
+  if (!rows.length) return `<div class="radar-both"><h3>和 ValueScan 重复的币</h3><p>现在没有。</p>${note}</div>`;
+  const items = rows.sort((a, b) => b.ep.t - a.ep.t).map(({ r, ep, g }) => {
+    const side = ep.side > 0 ? 'long' : ep.side < 0 ? 'short' : '';
+    const match = !side ? '雷达没有方向' : side === g.dir ? '方向相同' : '方向相反';
+    const first = r.at > 0 && Math.abs(ep.t - r.at) > BAR_MS ? (ep.t < r.at ? '雷达先出现' : 'ValueScan 先出现') : '几乎同时';
+    return `<li><strong>${esc(r.coin)}</strong><span class="strategy-tag ${side || 'watch'}">${TYPES[ep.type].label}</span>
+      <span>雷达 ${esc(ago(ep.t))}</span><span>ValueScan ${esc(g.name)} ${r.at > 0 ? esc(ago(r.at)) : ''}</span><small>${match} · ${first}</small></li>`;
+  }).join('');
+  return `<div class="radar-both"><h3>和 ValueScan 重复的币 <small>${rows.length} 个</small></h3><ul>${items}</ul>${note}</div>`;
+}
+
 function recordHtml() {
   if (!state.record) return '';
   const cells = Object.entries(state.record).map(([k, r]) => {
@@ -135,7 +162,10 @@ function recordHtml() {
       : `${r.n} 次 · 波动 ${r.moveX.toFixed(1)}×${r.follow == null ? '' : ` · 顺方向 ${Math.round(r.follow * 100)}%`}`;
     return `<div class="radar-rec"><b>${TYPES[k].label}</b><span>${body}</span></div>`;
   }).join('');
+  const fr = freshRecord(state.eps);
+  const one = (name, x) => `${name} ${x.n} 次${x.n >= 10 ? `，顺方向 ${Math.round(x.follow * 100)}%` : '，样本太少'}`;
   return `<div class="radar-recs">${cells}</div>
+    <p class="radar-note">${one('独立启动', fr.fresh)}；${one('其余', fr.rest)}。</p>
     <p class="radar-note">近 3 天触发满 4 小时的实际结果。「波动」是触发后 4 小时涨跌幅相对该币平时的倍数；「顺方向」在 50% 上下就说明它不能当方向信号用。</p>`;
 }
 
@@ -149,7 +179,7 @@ function paint() {
     .join('') + `<button type="button" class="tab-btn${state.strong ? ' active' : ''}" data-radar-strong>只看强</button>`;
   const shown = recent
     .filter((e) => state.filter === 'all' || e.type === state.filter)
-    .sort((a, b) => b.active - a.active || b.t - a.t);
+    .sort((a, b) => b.active - a.active || b.fresh - a.fresh || b.t - a.t);
   const act = shown.filter((e) => e.active);
   const old = shown.filter((e) => !e.active);
   list.innerHTML = `
@@ -157,6 +187,7 @@ function paint() {
       <div class="panel-body">${act.map(rowHtml).join('') || '<div class="empty">最近 4 小时没有触发</div>'}</div></div>
     <div class="panel"><div class="panel-header"><h2>24 小时内已过</h2><span class="panel-count">${old.length}</span></div>
       <div class="panel-body">${old.map(rowHtml).join('') || '<div class="empty">没有</div>'}</div></div>`;
+  $('radarBoth').innerHTML = overlapHtml();
   $('radarRecord').innerHTML = recordHtml();
   updateOverview({ radar: state.eps });
 }
@@ -224,6 +255,13 @@ export async function loadRadar(force = false) {
   }
 }
 
+async function loadOverlap() {
+  try {
+    state.vs = await valuescanRows();
+    if (state.record) $('radarBoth').innerHTML = overlapHtml();
+  } catch { /* ValueScan 没读到就不显示这一块 */ }
+}
+
 export function initRadar() {
   const tabs = $('radarTabs');
   if (!tabs) return;
@@ -237,4 +275,5 @@ export function initRadar() {
   // 让出首屏给价格和策略卡
   setTimeout(() => loadRadar().catch(() => {}), 4000);
   setInterval(() => loadRadar().catch(() => {}), 60000);
+  pageJob('radar', 180000, loadOverlap);
 }

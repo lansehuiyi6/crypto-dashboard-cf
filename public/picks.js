@@ -67,7 +67,7 @@ function nominate(vsRows) {
     const coin = String(c.label || c.coin || '').replace(/^k(?=[A-Z])/, '1000');
     if (c.lean === 'long' || c.lean === 'short') add(coin, '聪明钱', c.lean);
   }
-  // 被多个来源提到的先读
+  // 被多个来源提到的先读；只影响读的先后，不影响名次（检验里重复提名并不更准）
   return [...map.values()].sort((a, b) => b.sources.length - a.sources.length).slice(0, MAX_CANDIDATES);
 }
 
@@ -81,17 +81,16 @@ function judge() {
     if (r.pending.some((n) => n !== '回踩 80')) { out.unread += 1; continue; }
     out.read += 1;
     const trend = r.opens.filter((o) => !isCounter(o, r));
-    const agree = (dir) => r.sources.filter((s) => s.dir === dir).length - r.sources.filter((s) => s.dir && s.dir !== dir).length;
     if (trend.length) {
       const dir = trend[0].dir;
-      out.open.push({ ...r, trend, dir, rank: agree(dir) * 10 + Math.abs(r.nL - r.nS) });
+      out.open.push({ ...r, trend, dir, rank: Math.abs(r.nL - r.nS) });
     } else if (r.opens.length) {
       out.counter.push(r);
     } else if (Math.abs(r.nL - r.nS) >= NEAR_GAP) {
       const dir = r.nL > r.nS ? 'long' : 'short';
       // 要说得出具体在等什么，而且等的就是这个方向
       if (!r.f || r.f.side !== dir || /没有可做的结构|布林收口/.test(missText(r))) continue;
-      out.near.push({ ...r, dir, rank: agree(dir) * 10 + Math.abs(r.nL - r.nS) });
+      out.near.push({ ...r, dir, rank: Math.abs(r.nL - r.nS) });
     }
   }
   out.open.sort((a, b) => b.rank - a.rank);
