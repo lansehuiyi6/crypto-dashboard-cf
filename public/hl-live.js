@@ -2,7 +2,7 @@
  * Hyperliquid 聪明钱观测栏。只读 /api/hl-smart-money，不写进 EMA / 短线 / 共振 / 开仓资格 / 通知。
  */
 
-import { updateOverview } from './overview.js';
+import { updateOverview, ago, isScanOld } from './overview.js';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -130,11 +130,14 @@ function paint(data) {
   const asOf = data.fetchedAt || data.asOf;
   if (badge) {
     if (data.source === 'empty') badge.textContent = '等待扫描写入';
-    else badge.textContent = `快照 · ${shanghai(asOf)}`;
+    else {
+      const t = new Date(asOf).getTime();
+      badge.textContent = `快照 · ${shanghai(asOf)}${Number.isFinite(t) ? ` · ${ago(t)}${isScanOld(t) ? '，可能过期' : ''}` : ''}`;
+    }
   }
   if (stamp) {
     if (data.source === 'empty') {
-      stamp.textContent = data.hint || '等待 GitHub Actions 约 15 分钟扫一次，把官方榜和持仓写成快照。';
+      stamp.textContent = data.hint || '等待 GitHub Actions 约每小时扫一次，把官方榜和持仓写成快照。';
     } else {
       const scale = data.scale;
       stamp.textContent = `官方 30 天利润榜前 ${scale?.n || 0} 个有成交地址。天平按利润加权。异动每小时最多 3 条。观测不等于下单。`;

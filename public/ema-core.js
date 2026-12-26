@@ -3134,7 +3134,7 @@ function mkHistText(row) {
  * 多周期对照 → 开仓资格清单 + 预测。不改写共振。
  */
 export function evaluateTfForecast(input) {
-  const { r1m, r5m, r15, r1h, h4, d1, w1 } = input || {};
+  const { r1m, r5m, r15, r1h, h4, d1, w1, shortHistory } = input || {};
   const hasCore = !!(r15 || r1h || d1 || h4);
   if (!hasCore) return null;
 
@@ -3359,6 +3359,19 @@ export function evaluateTfForecast(input) {
   } else if (hardBlock) {
     predLabel = '方向受限';
     predReason = `背景${stD === 'long-only' || stW === 'long-only' ? '只做多' : '只做空'}，反向单不做。`;
+  }
+
+  // 周线 / 日线没读到时，「只做多 / 只做空」无从判断，不能当成没有限制。
+  // 例外：新币上市太短，本来就算不出来（shortHistory），照旧放行但写明。
+  const short = shortHistory || {};
+  const unread = [!stW && !short['1w'] ? '周线' : '', !stD && !short['1d'] ? '日线' : ''].filter(Boolean);
+  const tooNew = [!stW && short['1w'] ? '周线' : '', !stD && short['1d'] ? '日线' : ''].filter(Boolean);
+  if (predDir !== 'watch' && unread.length) {
+    predDir = 'watch';
+    predLabel = '背景未就绪';
+    predReason = `${unread.join('、')}没读到，无法确认大周期是否允许，先不开。`;
+  } else if (predDir !== 'watch' && tooNew.length) {
+    predReason += ` 上市时间短，没有${tooNew.join('、')}限制可参考。`;
   }
 
   const trying = /试多|试空/.test(predLabel);
@@ -3650,8 +3663,8 @@ function pickTargetsForSide(levels, price, side) {
  * 不改 combineEmaAlpha / 共振。
  */
 export function buildTradeAdvice(input) {
-  const { coin, symbol, r1m, r5m, r15, r1h, h4, d1, w1, missing } = input || {};
-  const forecast = evaluateTfForecast({ r1m, r5m, r15, r1h, h4, d1, w1 });
+  const { coin, symbol, r1m, r5m, r15, r1h, h4, d1, w1, missing, shortHistory } = input || {};
+  const forecast = evaluateTfForecast({ r1m, r5m, r15, r1h, h4, d1, w1, shortHistory });
   const price = pickAdvicePrice(r1m, r5m, r15, r1h, h4);
   if (!forecast || !Number.isFinite(price)) {
     return {

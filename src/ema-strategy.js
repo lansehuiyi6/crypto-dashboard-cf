@@ -50,14 +50,15 @@ const BYBIT_INTERVAL = {
   '1d': 'D',
   '1w': 'W',
 };
+// 日线 / 周线一律用 UTC 0 点、周一开盘，和 Bybit / 币安一致；OKX、Bitget 默认是 UTC+8
 const OKX_BAR = {
   '1m': '1m',
   '5m': '5m',
   '15m': '15m',
   '1h': '1H',
   '4h': '4H',
-  '1d': '1D',
-  '1w': '1W',
+  '1d': '1Dutc',
+  '1w': '1Wutc',
 };
 const BITGET_GRAN = {
   '1m': '1m',
@@ -65,8 +66,8 @@ const BITGET_GRAN = {
   '15m': '15m',
   '1h': '1H',
   '4h': '4H',
-  '1d': '1D',
-  '1w': '1W',
+  '1d': '1Dutc',
+  '1w': '1Wutc',
 };
 const GATE_INTERVAL = {
   '1m': '1m',
@@ -75,7 +76,7 @@ const GATE_INTERVAL = {
   '1h': '1h',
   '4h': '4h',
   '1d': '1d',
-  '1w': '7d',
+  '1w': '1w', // 不能用 7d：那是从周四起算的
 };
 function klineMinBars(interval, opts = {}) {
   if (Number.isFinite(Number(opts.minBars))) return Number(opts.minBars);
@@ -110,6 +111,13 @@ async function fetchJson(url, timeoutMs = 4000) {
   let data = null;
   try { data = await res.json(); } catch { data = null; }
   return { res, data };
+}
+
+/** 交易所正常返回、但根数不够。多半是新币上市太短，和请求失败要分开 */
+function shortError(message, n) {
+  const e = new Error(message);
+  e.shortHistory = n > 0;
+  return e;
 }
 
 function acceptKlines(data, minBars) {
@@ -161,7 +169,7 @@ async function fetchBybitKlines(sym, interval, limit, minBars) {
       }
       const list = data && data.result && Array.isArray(data.result.list) ? data.result.list : [];
       if (list.length < minBars) {
-        lastErr = new Error(`bybit ${sym} short ${list.length}`);
+        lastErr = shortError(`bybit ${sym} short ${list.length}`, list.length);
         continue;
       }
       const oldest = list.slice().reverse();
@@ -197,7 +205,7 @@ async function fetchOkxKlines(sym, interval, limit, minBars) {
       }
       const list = data && data.code === '0' && Array.isArray(data.data) ? data.data : [];
       if (list.length < minBars) {
-        lastErr = new Error(`okx ${inst} short ${list.length}`);
+        lastErr = shortError(`okx ${inst} short ${list.length}`, list.length);
         continue;
       }
       const oldest = list.slice().reverse();
@@ -242,6 +250,7 @@ async function fetchBitgetKlines(sym, interval, limit, minBars) {
           q: row[6],
         })));
       }
+      // Bitget 只回最近约 90 天，周线对老币也只有 13 根，不能据此认定是新币
       lastErr = new Error(`bitget ${sym} short ${list.length}`);
     }
   } catch (e) {
@@ -259,7 +268,7 @@ async function fetchGateKlines(sym, interval, limit, minBars) {
   const { res, data } = await fetchJson(url);
   if (!res.ok) throw new Error(`gate ${contract} ${res.status}`);
   if (!Array.isArray(data) || data.length < minBars) {
-    throw new Error(`gate ${contract} short ${Array.isArray(data) ? data.length : 0}`);
+    throw shortError(`gate ${contract} short ${Array.isArray(data) ? data.length : 0}`, Array.isArray(data) ? data.length : 0);
   }
   return toBinanceRows(data.map((row) => {
     const t = Number(row.t);
@@ -278,26 +287,23 @@ async function fetchGateKlines(sym, interval, limit, minBars) {
 export async function fetchKlines(symbol, interval = '1h', limit = KLINE_LIMIT, opts = {}) {
   const symbols = SYMBOL_ALIASES[symbol] || [symbol];
   const minBars = klineMinBars(interval, opts);
-  let lastErr = null;
   // Cloudflare 常拦币安。Bybit 覆盖主流；Bitget/Gate 覆盖 IDOL 这类只有合约的新币。
+  const sources = [fetchBybitKlines, fetchBitgetKlines, fetchGateKlines, fetchOkxKlines, fetchBinanceKlines];
+  let lastErr = null;
+  let shortHistory = false;
   for (const sym of symbols) {
-    try {
-      return await fetchBybitKlines(sym, interval, limit, minBars);
-    } catch (e) { lastErr = e; }
-    try {
-      return await fetchBitgetKlines(sym, interval, limit, minBars);
-    } catch (e) { lastErr = e; }
-    try {
-      return await fetchGateKlines(sym, interval, limit, minBars);
-    } catch (e) { lastErr = e; }
-    try {
-      return await fetchOkxKlines(sym, interval, limit, minBars);
-    } catch (e) { lastErr = e; }
-    try {
-      return await fetchBinanceKlines(sym, interval, limit, minBars);
-    } catch (e) { lastErr = e; }
+    for (const load of sources) {
+      try {
+        return await load(sym, interval, limit, minBars);
+      } catch (e) {
+        lastErr = e;
+        if (e && e.shortHistory) shortHistory = true;
+      }
+    }
   }
-  throw lastErr || new Error(`klines ${symbol} failed`);
+  const err = lastErr || new Error(`klines ${symbol} failed`);
+  err.shortHistory = shortHistory;
+  throw err;
 }
 
 async function fetchCgKlines(coin, interval) {
@@ -630,18 +636,20 @@ export async function analyzeOneSymbol(raw) {
   }
   const { coin, symbol } = parsed;
   const fetchErrors = [];
+  const shortHistory = {};
   const fetchOne = async (interval) => {
     try {
       return await fetchKlines(symbol, interval, ADVICE_LIMITS[interval], {
         minBars: klineMinBars(interval),
       });
     } catch (e) {
+      if (e && e.shortHistory) shortHistory[interval] = true;
       fetchErrors.push(`${interval}: ${e && e.message ? e.message : e}`);
       return null;
     }
   };
 
-  const [k1m, k5m, k15, k1h, k4h, k1d, k1w] = await Promise.all([
+  let [k1m, k5m, k15, k1h, k4h, k1d, k1w] = await Promise.all([
     fetchOne('1m'),
     fetchOne('5m'),
     fetchOne('15m'),
@@ -661,6 +669,10 @@ export async function analyzeOneSymbol(raw) {
       detail: fetchErrors,
     };
   }
+
+  // 周线 / 日线决定能不能开，偶发失败时再试一次
+  if (!k1d && !shortHistory['1d']) k1d = await fetchOne('1d');
+  if (!k1w && !shortHistory['1w']) k1w = await fetchOne('1w');
 
   let r1m = k1m ? rowOrNull(() => evaluateLtfPulse(k1m, coin, { interval: '1m' })) : null;
   let r5m = k5m ? rowOrNull(() => evaluateLtfPulse(k5m, coin, { interval: '5m' })) : null;
@@ -706,7 +718,7 @@ export async function analyzeOneSymbol(raw) {
   if (!d1) missing.push('1d');
   if (!w1) missing.push('1w');
 
-  const advice = buildTradeAdvice({ coin, symbol, r1m, r5m, r15, r1h, h4, d1, w1, missing });
+  const advice = buildTradeAdvice({ coin, symbol, r1m, r5m, r15, r1h, h4, d1, w1, missing, shortHistory });
   if (!advice.ok) return { ...advice, status: 422 };
   return advice;
 }

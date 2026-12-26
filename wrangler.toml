@@ -14,3 +14,11 @@ class_name = "SignalStore"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SignalStore"]
+
+[vars]
+GITHUB_REPO = "lansehuiyi6/crypto-dashboard-cf"
+
+# 每小时叫醒一次 GitHub Actions。一次扫描约写 2050 行，免费档每天 10 万行（删除也算）：
+# 每小时约 4.9 万；每 30 分钟约 9.8 万，太贴线；每 15 分钟约 19.7 万，会超。
+[triggers]
+crons = ["7 * * * *"]

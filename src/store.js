@@ -334,7 +334,7 @@ export class SignalStore {
         scanning: true,
         progress: jobRunning
           ? this.progressOf(job)
-          : { phase: 'idle', label: '等待 GitHub Actions 定时扫描（约每 15 分钟）', done: 0, total: 1 },
+          : { phase: 'idle', label: '等待 GitHub Actions 定时扫描（约每小时）', done: 0, total: 1 },
         cached: false,
         signals: [],
         summary: null,

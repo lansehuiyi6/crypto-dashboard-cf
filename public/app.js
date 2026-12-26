@@ -20,7 +20,7 @@ import {
   parseTradeSymbol,
 } from './ema-core.js';
 import { SCALP_SYMBOLS, evaluateScalp } from './scalp-core.js';
-import { initOverview, updateOverview } from './overview.js';
+import { initOverview, updateOverview, ago, isScanOld } from './overview.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
 import { loadHlSmartMoney } from './hl-live.js';
@@ -349,12 +349,14 @@ async function fetchSymbolIntoBoard(board, coin, symbol, force = false, getKline
       const klines = await getKlines(symbol, interval, force, htfKlineLimit(interval));
       const mk = htfFromKlines(klines, coin, interval);
       board[interval][coin] = mk;
+      markShortHistory(board, coin, interval, !mk);
       if (!mk) board.errors.push(coin + ' ' + interval + ': MACD+KDJ 不足');
       if (interval === '4h') {
         const adx = (mk && mk.adx) || evaluateAdx(klines, { interval: '4h' });
         if (adx) board.adx4h[coin] = adx;
       }
     } catch (e) {
+      if (e && e.shortHistory) markShortHistory(board, coin, interval, true);
       if (!board[interval][coin]) {
         board[interval][coin] = null;
         board.errors.push(coin + ' ' + interval + ': ' + (e.message || e));
@@ -601,6 +603,7 @@ function mergeTempRowsIntoBoard(base, client) {
     ...base,
     errors: [...(Array.isArray(base.errors) ? base.errors : []), ...(Array.isArray(client.errors) ? client.errors : [])],
     adx4h: { ...(base.adx4h || {}) },
+    shortHistory: client.shortHistory || {},
   };
   for (const tf of BOARD_INTERVALS) {
     out[tf] = { ...(base[tf] || {}) };
@@ -1215,29 +1218,43 @@ async function fetchKlinesClient(symbol, interval, limit = KLINE_LIMIT) {
     (s) => `https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${interval}&limit=${lim}`,
   ];
   let lastErr = null;
+  let short = false; // 有源正常返回但根数不够
+  let failed = false; // 有源没读到（400 = 没有这个交易对，不算）
   for (const sym of aliases) {
     for (const make of hosts) {
       try {
         const res = await fetch(make(sym), { signal: AbortSignal.timeout(8000) });
         if (res.status === 429 || res.status === 418) {
           noteKlineRateLimit();
+          failed = true;
           lastErr = new Error('klines 429');
           await sleep(1600);
           continue;
         }
         if (!res.ok) {
+          if (res.status !== 400) failed = true;
           lastErr = new Error('klines ' + res.status);
           continue;
         }
         const data = await res.json();
         if (Array.isArray(data) && data.length >= klineMinBars(interval, lim)) return data;
+        if (Array.isArray(data) && data.length) short = true;
         lastErr = new Error('klines short');
       } catch (e) {
+        failed = true;
         lastErr = e;
       }
     }
   }
-  throw lastErr || new Error('klines ' + symbol);
+  const err = lastErr || new Error('klines ' + symbol);
+  err.shortHistory = short && !failed;
+  throw err;
+}
+
+/** 新币上市太短、算不出周线 / 日线：和没读到分开记，开仓资格据此决定放不放行 */
+function markShortHistory(board, coin, interval, isShort) {
+  board.shortHistory = board.shortHistory || {};
+  board.shortHistory[coin] = { ...board.shortHistory[coin], [interval]: !!isShort };
 }
 
 async function getKlinesCached(symbol, interval, force, limit = KLINE_LIMIT) {
@@ -1977,6 +1994,7 @@ function renderQualPanel(data, coin) {
     h4: data && data['4h'] && data['4h'][coin],
     d1: data && data['1d'] && data['1d'][coin],
     w1: data && data['1w'] && data['1w'][coin],
+    shortHistory: data && data.shortHistory && data.shortHistory[coin],
   });
   if (!forecast) return '';
   const badgeCls = forecast.badgeDir === 'long' ? 'long' : forecast.badgeDir === 'short' ? 'short' : 'watch';
@@ -2510,6 +2528,7 @@ async function loadEmaStrategy(force = false) {
           const klines = await getKlinesCached(symbol, interval, force, htfKlineLimit(interval));
           const mk = htfFromKlines(klines, coin, interval);
           board[interval][coin] = mk;
+          markShortHistory(board, coin, interval, !mk);
           if (!mk) board.errors.push(coin + ' ' + interval + ': MACD+KDJ 不足');
           if (interval === '4h') {
             const adx = (mk && mk.adx) || evaluateAdx(klines, { interval: '4h' });
@@ -2519,6 +2538,7 @@ async function loadEmaStrategy(force = false) {
           board.fetchedAt = Date.now();
           paintEmaBoard(board);
         } catch (e) {
+          if (e && e.shortHistory) markShortHistory(board, coin, interval, true);
           if (!board[interval][coin]) {
             board[interval][coin] = null;
             board.errors.push(coin + ' ' + interval + ': ' + (e.message || e));
@@ -3586,7 +3606,7 @@ async function loadOwnSignals(filter, stage) {
   const cardsEl = document.getElementById('signalCards');
 
   if (!lastSignalData) {
-    summaryEl.innerHTML = '<div class="loading">等待定时扫描结果... (GitHub Actions 约每 15 分钟更新)</div>';
+    summaryEl.innerHTML = '<div class="loading">等待定时扫描结果... (约每小时更新一次)</div>';
     cardsEl.innerHTML = '';
   }
 
@@ -3619,7 +3639,10 @@ async function loadOwnSignals(filter, stage) {
 
     // 渲染统计摘要
     const s = data.summary;
-    const cacheTag = data.cached ? '<span class="cache-tag">缓存</span>' : '<span class="cache-tag live">实时</span>';
+    const scannedAt = data.cachedAt ? new Date(data.cachedAt).getTime() : NaN;
+    const scanText = Number.isFinite(scannedAt)
+      ? `扫描于 ${ago(scannedAt)}${isScanOld(scannedAt) ? ' · 可能过期' : ''}` : '缓存';
+    const cacheTag = data.cached ? `<span class="cache-tag">${scanText}</span>` : '<span class="cache-tag live">实时</span>';
 
     // 可点击的统计项 (data-type 属性用于筛选)
     function clickableStat(num, label, typeKey, color) {

@@ -1,9 +1,14 @@
 name: Scan and push
 
 on:
+  # 正常由 Cloudflare Cron 每小时触发；GitHub 自带的定时常常拖几个小时，只当备用
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '37 */6 * * *'
   workflow_dispatch:
+
+concurrency:
+  group: scan-and-push
+  cancel-in-progress: false
 
 jobs:
   scan:

@@ -2,7 +2,7 @@
 
 原仓库 `../crypto-dashboard` 的云端版。本地 Node 项目保持不变。
 
-**方案 2：** GitHub Actions 当免费定时后台（约每 15 分钟扫一次），Cloudflare Worker 只存结果、出页面。打开就能看，不必等 Worker 自己扫，也少挨 CoinGecko 对机房 IP 的 429。
+**方案 2：** Cloudflare Cron 每小时叫醒一次 GitHub Actions 去扫描，Cloudflare Worker 只存结果、出页面。打开就能看，不必等 Worker 自己扫，也少挨 CoinGecko 对机房 IP 的 429。
 
 线上地址：https://crypto-dashboard.lansehuiyi6.workers.dev
 
@@ -41,9 +41,23 @@ git push -u origin main
 | `WORKER_URL` | `https://crypto-dashboard.lansehuiyi6.workers.dev` |
 | `CRON_SECRET` | 与 `wrangler secret put CRON_SECRET` 相同的那串密钥 |
 
-打开 **Actions** 页，选 **Scan and push** → **Run workflow**。第一次建议手动跑一次，之后每 15 分钟自动跑。
+打开 **Actions** 页，选 **Scan and push** → **Run workflow**。第一次建议手动跑一次，之后由 Cloudflare Cron 每小时触发（见下一节）。
 
-GitHub 免费公开仓库的定时任务最稳；私有仓库每月有约 2000 分钟，这个任务每次大约 1～3 分钟，够用。
+#### 准时触发扫描
+
+GitHub 自带的定时不保证准点，实测会隔 3～20 小时，所以改由 Worker 的 Cron 每小时调用 GitHub 接口启动扫描。扫描本身仍在 GitHub 上跑，不需要服务器。
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens，新建一个只选本仓库、权限只给 **Actions: Read and write** 的 token。
+2. 存进 Worker，然后部署：
+
+```bash
+npx wrangler secret put GITHUB_DISPATCH_TOKEN
+npm run deploy
+```
+
+token 到期后扫描会退回每 6 小时一次的备用定时，页面会标「可能过期」，换新 token 即可。
+
+一次扫描约 6 分钟，每小时一次每月约 4400 分钟：公开仓库的标准 Runner 免费，私有仓库会超过免费分钟数。不要调到 30 分钟以内，Cloudflare 免费档每天只能写 10 万行，一次扫描约写 2050 行。
 
 ### 3. 本机立刻推一版（可选）
 
@@ -58,7 +72,7 @@ npm run scan
 ## 数据流
 
 ```
-GitHub Actions (每 15 分钟)
+Cloudflare Cron (每小时) → 触发 GitHub Actions
   → 拉 CoinGecko / ValueScan / 黄金
   → 算信号、写生命周期
   → POST /api/ingest  (Bearer CRON_SECRET)

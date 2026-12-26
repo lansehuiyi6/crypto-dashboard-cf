@@ -222,6 +222,7 @@ EWM 对齐 pandas `ewm(..., adjust=False)`，**与**上方「EMA 过滤」里 SM
 
 - 方向来自开仓资格 `evaluateTfForecast`：试多/轻仓试多 → **做多**，试空/轻仓试空 → **做空**，等 5m / 等 1m / 闭口 / 方向受限 / 观望 → **等待**。
 - 周期按超短线：1m 触发、5m 确认、15m 结构；1h 近端结构；4h/1d/1w 只作背景。
+- 周线或日线没读到时一律 **等待**（背景未就绪），不当作没有限制。新币上市太短、本来就算不出周线的除外，会在理由里写明。
 - 止损优先 **1m UT**（须在价格正确一侧，约 0.08%–2.5%），其次 15m/1h 拐点或通道；再不行才用中轴 1.5% / EMA 2%。
 - 止盈优先 15m 阻力/支撑或布林中轨，其次 1h 结构；第一目标大约 3% 以内。等待时仍给预案价。
 - 看板测试区走同一 HTTP 接口，不在浏览器重算。不改共振，不推通知，**不下单**。
@@ -234,7 +235,7 @@ EWM 对齐 pandas `ewm(..., adjust=False)`，**与**上方「EMA 过滤」里 SM
 
 页面「Hyperliquid 聪明钱」只观测，不写进 EMA、共振、开仓资格、回踩 80、博主读盘和通知。
 
-数据来自 Hyperliquid 公开接口：`stats-data.hyperliquid.xyz` 的 30 天利润榜，以及 `/info` 的 `clearinghouseState` / `userFillsByTime`。排行榜文件大约 40MB，Worker 免费档拉不下，所以由 GitHub Actions（约 15 分钟）写成 Durable Object 快照，页面读 `/api/hl-smart-money`。
+数据来自 Hyperliquid 公开接口：`stats-data.hyperliquid.xyz` 的 30 天利润榜，以及 `/info` 的 `clearinghouseState` / `userFillsByTime`。排行榜文件大约 40MB，Worker 免费档拉不下，所以由 GitHub Actions（约每小时）写成 Durable Object 快照，页面读 `/api/hl-smart-money`。
 
 **聪明钱天平：** 30 天利润 > 0 且有成交的地址，取前 300。每个地址按当前净仓分成押多 / 押空 / 空仓，用该地址 30 天利润加权。空仓不进两侧。币种条用同一套利润按名义仓位占比拆开。名义多空金额只作对照。
 
@@ -289,7 +290,7 @@ EWM 对齐 pandas `ewm(..., adjust=False)`，**与**上方「EMA 过滤」里 SM
 | | 短线叠加（本页卡片） | 自有信号引擎 |
 |--|--|--|
 | 标的 | BTC ETH BNB SOL XRP XAU | CoinGecko Top 250 |
-| 数据 | 打开页面拉币安 K 线 | GitHub Actions 约 15 分钟扫一次 |
+| 数据 | 打开页面拉币安 K 线 | GitHub Actions 约每小时扫一次 |
 | 内容 | EMA / AT / 布林 / 中轴 / MACD+KDJ / Keltner+ADX | 动量、成交额、EMA5/21/56 金叉死叉专区 |
 
 ---

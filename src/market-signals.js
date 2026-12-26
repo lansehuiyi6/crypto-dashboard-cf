@@ -375,7 +375,6 @@ export function patchMajorsFromCoin(prev, coin, history) {
 }
 
 export function assembleMarketSignals({ majors = {}, prices = {}, gold = null, strategies = {} } = {}) {
-  const editorial = getEditorial();
   const xauLive = prices.xau || null;
   const merged = {
     BTC: mergeMajor(majors.BTC, prices.bitcoin, 'BTC')
@@ -408,75 +407,6 @@ export function assembleMarketSignals({ majors = {}, prices = {}, gold = null, s
 
   return {
     updated: new Date().toISOString(),
-    overview: editorial.overview,
     tradingSignals,
-    tokenUnlocks: editorial.tokenUnlocks,
-    newListings: editorial.newListings,
-    trendingTokens: editorial.trendingTokens,
-    keyEvents: editorial.keyEvents,
-    narratives: editorial.narratives,
-  };
-}
-
-export function getMarketSignals() {
-  return assembleMarketSignals();
-}
-
-function getEditorial() {
-  return {
-    overview: {
-      btc: { price: '$64,700', change: '+0.9%', note: '突破下降趋势线' },
-      eth: { price: '$1,910', change: '+1.8%', note: '站上$1,900, EIP-8361催化' },
-      bnb: { price: '$606', change: '+1.2%', note: '延续强势' },
-      sol: { price: '$74.5', change: '+0.5%', note: '弱势跟涨, ETF零流入' },
-      xau: { price: '$4,265', change: '+4.14%', note: '单日暴涨200美金, 突破震荡区间' },
-      totalMcap: '~$2.29T (+1.2%)',
-      btcDominance: '56.5%',
-      fearGreed: '17 (极度恐惧->谨慎乐观)',
-    },
-    tokenUnlocks: [
-      { token: 'GoldFinger (GF)', date: '8/6 (今日)', amount: '$11.52M', pct: '5.05%', risk: 'high' },
-      { token: 'INFINIT (IN)', date: '8/7', amount: '$2.31M', pct: '20.30%', risk: 'high' },
-      { token: 'STABLE', date: '8/8', amount: '$28.75M', pct: '3.55%', risk: 'medium' },
-      { token: 'NAME', date: '8/9', amount: '$48.47M', pct: '74.54%', risk: 'extreme' },
-      { token: 'MOVE', date: '8/9', amount: '$1.22M', pct: '3.90%', risk: 'medium' },
-      { token: 'LAYER', date: '8/12', amount: '-', pct: '12.89%', risk: 'high' },
-      { token: 'BB (BounceBit)', date: '8/12', amount: '-', pct: '9.04%', risk: 'high' },
-      { token: 'APT (Aptos)', date: '8/12', amount: '-', pct: '-', risk: 'medium' },
-    ],
-    newListings: [
-      { token: '2U2/USDT', exchange: 'MEXC', status: '已上线' },
-      { token: 'PALCOIN/USDT', exchange: 'MEXC', status: '已上线' },
-      { token: 'GIGADEV 永续', exchange: 'Binance', status: '已上线' },
-      { token: 'OFFICIAL / JORDAN', exchange: 'Gate Alpha', status: '已上线' },
-    ],
-    trendingTokens: [
-      { token: 'HOOD (Robinhood)', change: '+445%', tag: 'meme', note: '纯炒作, 极高风险' },
-      { token: 'CASHCAT', change: '+25.54%', tag: 'meme', note: '月涨幅+1896%' },
-      { token: 'HOME', change: '+30%', tag: '上币传闻', note: '传Upbit将上线' },
-      { token: 'ZEC (Zcash)', change: '+26.67%', tag: '隐私币', note: '隐私叙事回暖' },
-      { token: 'ZRO (LayerZero)', change: '+19.30%', tag: '跨链', note: '跨链协议热度上升' },
-      { token: 'UNI (Uniswap)', change: '+8.68%', tag: 'DeFi', note: '手续费新规落地' },
-      { token: 'HYPE (Hyperliquid)', change: '+4.2%', tag: 'DeFi', note: '永续合约DEX龙头' },
-      { token: 'TAO (Bittensor)', change: '-', tag: 'AI', note: 'AI赛道龙头, ETF预期' },
-      { token: 'PUMP (Pump.fun)', change: '+8.18%', tag: 'meme', note: 'meme平台代币' },
-    ],
-    keyEvents: [
-      { event: '黄金单日暴涨4.14%, 突破震荡区间', time: '8/5', impact: '宏观' },
-      { event: 'BTC站稳$64,500下降趋势线', time: '今日确认', impact: '趋势' },
-      { event: 'ETH $1,920突破 (100日均线)', time: '今日', impact: '趋势' },
-      { event: '美国初请失业金人数', time: '8/6 (今晚)', impact: '宏观' },
-      { event: '美国CPI数据公布', time: '8/12', impact: '宏观' },
-      { event: 'Jackson Hole央行年会', time: '8月下旬', impact: '宏观' },
-      { event: 'Ethereum Glamsterdam升级', time: 'Q3-Q4', impact: '生态' },
-    ],
-    narratives: [
-      { name: '黄金避险', tokens: 'XAU, PAXG', desc: '金价突破$4,200, 单日暴涨4%. 美联储9月降息预期升温, 美元走弱. BTC/黄金比率15.12oz, 历史低位区间' },
-      { name: 'AI赛道', tokens: 'TAO, Bittensor', desc: '去中心化AI网络, 2026年可能有ETF相关预期' },
-      { name: 'DeFi', tokens: 'HYPE, UNI', desc: 'Hyperliquid回购销毁机制; Uniswap手续费新规' },
-      { name: 'Meme', tokens: 'HOOD, CASHCAT, PUMP', desc: '纯情绪驱动, 快进快出' },
-      { name: 'ETH生态', tokens: 'ETH, EIP-8361', desc: '质押销毁提案 + Glamsterdam升级预期' },
-      { name: 'Layer 1', tokens: 'SOL, SUI', desc: 'SOL Alpenglow共识升级; SUI生态扩张' },
-    ],
   };
 }

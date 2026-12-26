@@ -54,6 +54,9 @@ function money(n) {
   return `$${(v / 1e3).toFixed(0)}K`;
 }
 
+/** 每小时扫一次；超过 2 小时说明至少漏了一轮 */
+export const isScanOld = (t) => Number.isFinite(t) && Date.now() - t > 2 * 3600 * 1000;
+
 export function ago(t) {
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
   if (m < 60) return `${m} 分钟前`;
@@ -148,6 +151,7 @@ export function readCoin(coin, symbol, board = S.board) {
   };
   const f = evaluateTfForecast({
     r1m: at('1m'), r5m: at('5m'), r15: at('15m'), r1h: at('1h'), h4: at('4h'), d1: at('1d'), w1: at('1w'),
+    shortHistory: b.shortHistory && b.shortHistory[coin],
   });
 
   // 只有各策略自己说「可以开」才算；聪明钱和单周期方向不算
@@ -197,6 +201,7 @@ export function missText(r) {
   if (p && p.label === '等5m确认') return '5m 跟上 1m';
   if (p && p.label === '等1m触发') return `1m 出现做${word(r.f.side)}触发`;
   if (r.pb && r.pb.state === 'wait') return '15m 回踩 EMA21';
+  if (p && p.label === '背景未就绪') return '周线或日线没读到，先不开';
   if (p && p.label === '闭口观望') return '布林收口，等它开口';
   return '没有可做的结构';
 }
@@ -275,7 +280,7 @@ function paintHead(rows) {
   if (fresh) {
     const t = at ? new Date(at).getTime() : NaN;
     fresh.textContent = Number.isFinite(t) ? `扫描数据 ${ago(t)}` : '';
-    fresh.classList.toggle('is-old', Number.isFinite(t) && Date.now() - t > 3600 * 1000);
+    fresh.classList.toggle('is-old', isScanOld(t));
   }
 }
 
