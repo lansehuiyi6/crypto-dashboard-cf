@@ -10,6 +10,7 @@ const RESULTS = {
   'zxhy189 模拟': { text: '回测亏损', kind: 'loss', win: 44.2, avg: -1.50, n: 1512, note: '持有 3 天', tip: '' },
   'Ronnie 模拟': { text: '回测亏损', kind: 'loss', win: 44.5, avg: -1.42, n: 1262, note: '持有 3 天', tip: '' },
   支阻互换: { text: '待观察', kind: 'none', win: 60.8, avg: 0.46, n: 120, note: '持有 5 天，2021 年及以前是亏的', tip: '' },
+  '4h EMA 趋势': { text: '待观察', kind: 'none', win: 31, avg: 1.11, n: 3524, note: '要拿到排列散开；2024 年以来平均 +0.43%，还不能排除运气', tip: '6 个币，2017 年至今，已扣手续费和估算的资金费。去掉最好的 1% 后只剩 +0.12%。黄金没有回测' },
   突破回踩: { text: '待观察', kind: 'none', win: 52.9, avg: 1.94, n: 242, note: '持有 5 天，2025 年 10 月以来是亏的', tip: '' },
 };
 const NONE = { text: '未回测', kind: 'none', tip: '这个信号还没有单独回测过' };

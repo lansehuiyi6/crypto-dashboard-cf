@@ -4126,3 +4126,19 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .pb80-record th { font-weight: 400; color: var(--text-secondary); }
 
 .bt-line { display: block; margin: 3px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* 首页研究观点 */
+.ov-study { border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-secondary); }
+.ov-st-row { display: grid; grid-template-columns: 56px repeat(3, minmax(0, 1fr)); gap: 6px 20px; padding: 10px 16px; border-top: 1px solid var(--border-color); }
+.ov-st-row:first-child { border-top: 0; }
+.ov-st-head strong { font-size: 14px; font-weight: 600; }
+.ov-st-c em { display: none; }
+.ov-st-c > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.ov-st-c p, .ov-st-none { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: #c3ccd6; overflow-wrap: anywhere; }
+.ov-st-none { grid-column: 2 / -1; margin: 0; }
+@media (max-width: 760px) {
+  .ov-st-row { grid-template-columns: minmax(0, 1fr); padding: 12px 14px; }
+  .ov-st-head > div:first-child { display: none; }
+  .ov-st-c em { display: block; margin: 0 0 3px; font-size: 12px; font-style: normal; color: var(--text-secondary); }
+  .ov-st-none { grid-column: 1; }
+}

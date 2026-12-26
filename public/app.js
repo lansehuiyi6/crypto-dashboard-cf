@@ -20,7 +20,8 @@ import {
   parseTradeSymbol,
 } from './ema-core.js';
 import { SCALP_SYMBOLS, evaluateScalp } from './scalp-core.js';
-import { initOverview, updateOverview, ago, isScanOld } from './overview.js';
+import { initOverview, updateOverview, ago, isScanOld, esc, trendChip, trendText } from './overview.js';
+import { getStudyReads, loadStudyReads } from './creator-live.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { backtestLine, backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
@@ -741,6 +742,18 @@ function alertAllowedByPref(evKind, edge) {
     return !!kinds.keltner;
   }
   return true;
+}
+
+/** 单币页：4h EMA 趋势。研究页没覆盖的币不显示 */
+function trendStripHtml(coin) {
+  const st = getStudyReads();
+  const r = st && st.coins[coin];
+  if (!r) return '';
+  return `<div class="pb80-strip" aria-label="4h EMA 趋势">
+    <div class="pb80-strip-head"><span class="pb80-kicker">4h EMA 趋势</span>${backtestTag('4h EMA 趋势')}${trendChip(r.trend)}</div>
+    <p class="pb80-why">${esc(trendText(r.trend, coin))}</p>
+    <p class="bt-line">${backtestLine('4h EMA 趋势')}</p>
+  </div>`;
 }
 
 function snapshotEmaAlerts(board) {
@@ -2268,6 +2281,7 @@ function renderOneEmaCard(data, coin, kind = 'fixed', meta = null) {
     ${renderSrPanel(data, coin)}
     ${renderQualPanel(data, coin)}
     ${pb80StripHtml(getStrategySymbolMap()[coin])}
+    ${trendStripHtml(coin)}
     <div class="ema-tf-stack">
       <div class="ema-tf-cols ema-ltf-cols">
         ${renderLtfCol('1m', r1m)}
@@ -4027,6 +4041,11 @@ initValuescan({
 initPicks(extraCoinDeps);
 // 让关注的币先读完，再查候选币；K 线各有保鲜期，每分钟跑一次只会重拉短周期
 setTimeout(() => pageJob('home', 60000, loadPicks), 6000);
+async function loadStudyForCards() {
+  updateOverview({ study: await loadStudyReads(4 * 60000) });
+  if (lastEmaBoard) renderEmaCards(lastEmaBoard);
+}
+setTimeout(() => { pageJob('home', 5 * 60000, loadStudyForCards); pageJob('coin', 5 * 60000, loadStudyForCards); }, 3000);
 // 等异动页其他栏目先读完，避免同时挤币安限频
 setTimeout(() => pageJob('radar', 15 * 60000, loadPb80Record), 12000);
 // 只在对应分页打开时才拉，首页不为它们等

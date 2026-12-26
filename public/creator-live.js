@@ -10,6 +10,7 @@
  */
 
 import { backtestLine } from './backtest.js';
+import { evaluateEmaTrend } from './trend-core.js';
 
 export const STUDY = {
   zxhy: {
@@ -888,12 +889,14 @@ async function fetchKlines(coin, interval) {
   const root = coin.futures
     ? 'https://fapi.binance.com/fapi/v1/klines'
     : 'https://api.binance.com/api/v3/klines';
-  const limit = interval === '4h' ? 120 : 90;
+  // 4 小时多读一些给 EMA 趋势用；博主规则仍然只看最近 120 根
+  const limit = interval === '4h' ? 500 : 90;
   const res = await fetch(`${root}?symbol=${coin.pair}&interval=${interval}&limit=${limit}`);
   if (!res.ok) throw new Error(`${coin.sym} ${interval} ${res.status}`);
   const rows = await res.json();
   if (!Array.isArray(rows) || rows.length < 60) throw new Error(`${coin.sym} ${interval} K 线不够`);
-  return { m: structureFromKlines(coin.sym, rows, Date.now(), interval), rows };
+  const used = interval === '4h' ? rows.slice(-120) : rows;
+  return { m: structureFromKlines(coin.sym, used, Date.now(), interval), rows };
 }
 
 function paintStudyMeta() {
@@ -901,6 +904,41 @@ function paintStudyMeta() {
   const ronnieMeta = document.getElementById('csRonnieMeta');
   if (zxhyMeta) zxhyMeta.textContent = `学到 ${STUDY.zxhy.throughDate} · 上次 ${STUDY.zxhy.previousDate}`;
   if (ronnieMeta) ronnieMeta.textContent = `学到 ${STUDY.ronnie.throughDate} · 上次 ${STUDY.ronnie.previousDate}`;
+}
+
+let latest = null;
+let reading = null;
+
+/** 首页和单币页用：最近一次结果，还没读过是 null */
+export const getStudyReads = () => latest;
+
+async function readAll() {
+  const settled = await Promise.all(COINS.map(async (coin) => {
+    try {
+      const [day, h4] = await Promise.all([
+        fetchKlines(coin, '1d'),
+        fetchKlines(coin, '4h').catch(() => null),
+      ]);
+      return { ok: true, m: day.m, rows: day.rows, h4: h4 && h4.m, trend: h4 && evaluateEmaTrend(h4.rows) };
+    } catch (err) {
+      return { ok: false, sym: coin.sym, err };
+    }
+  }));
+  const good = settled.filter((r) => r.ok);
+  const btc = good.map((r) => r.m).find((m) => m.sym === 'BTC');
+  for (const r of good) {
+    r.zxhy = { m: r.m, read: zxhyRead(r.m, { btc, h4: r.h4 }), obs: observeRead('zxhy', r.m.sym, r.rows) };
+    r.ronnie = { m: r.m, read: ronnieRead(r.m, { btc, h4: r.h4 }), obs: observeRead('ronnie', r.m.sym, r.rows) };
+  }
+  latest = { at: Date.now(), good, failed: settled.filter((r) => !r.ok), coins: Object.fromEntries(good.map((r) => [r.m.sym, r])) };
+  return latest;
+}
+
+/** 研究页、首页、单币页共用一次读取；maxAge 内直接用上次的 */
+export function loadStudyReads(maxAge = 0) {
+  if (latest && Date.now() - latest.at < maxAge) return Promise.resolve(latest);
+  if (!reading) reading = readAll().finally(() => { reading = null; });
+  return reading;
 }
 
 let busy = false;
@@ -919,22 +957,9 @@ export async function loadCreatorStudy() {
   paintStudyMeta();
   if (badge) badge.textContent = '正在重算…';
   try {
-    const settled = await Promise.all(COINS.map(async (coin) => {
-      try {
-        const [day, h4] = await Promise.all([
-          fetchKlines(coin, '1d'),
-          fetchKlines(coin, '4h').then((x) => x.m).catch(() => null),
-        ]);
-        return { ok: true, m: day.m, rows: day.rows, h4 };
-      } catch (err) {
-        return { ok: false, sym: coin.sym, err };
-      }
-    }));
-    const good = settled.filter((r) => r.ok);
-    const failed = settled.filter((r) => !r.ok);
-    const btc = good.map((r) => r.m).find((m) => m.sym === 'BTC');
-    const zxhy = good.map((r) => ({ m: r.m, read: zxhyRead(r.m, { btc, h4: r.h4 }), obs: observeRead('zxhy', r.m.sym, r.rows) }));
-    const ronnie = good.map((r) => ({ m: r.m, read: ronnieRead(r.m, { btc, h4: r.h4 }), obs: observeRead('ronnie', r.m.sym, r.rows) }));
+    const { good, failed } = await loadStudyReads();
+    const zxhy = good.map((r) => r.zxhy);
+    const ronnie = good.map((r) => r.ronnie);
     document.getElementById('csZxhyOrders').innerHTML = stripHtml(zxhy);
     document.getElementById('csRonnieOrders').innerHTML = stripHtml(ronnie);
     zxhyBox.innerHTML = zxhy.map(({ m, read, obs }) => cardHtml(m, read, obs)).join('');

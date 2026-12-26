@@ -6,6 +6,7 @@ import { backtestLine, backtestOf, backtestTag } from './backtest.js';
 import { evaluateTfForecast } from './ema-core.js';
 import { getPb80Read } from './pb80-live.js';
 import { TYPES } from './radar-core.js';
+import { trendLabel } from './trend-core.js';
 
 const COLS = [
   ['scalp', '超短线'],
@@ -21,7 +22,7 @@ const TFS = [['1w', '1 周'], ['1d', '1 天'], ['4h', '4h'], ['1h', '1h'], ['15m
 
 const S = {
   symbols: {}, board: null, scalp: {}, prices: {}, usdtD: null, market: null,
-  hl: null, radar: null, radarNote: '', scalpCoins: [], coin: 'BTC',
+  study: null, hl: null, radar: null, radarNote: '', scalpCoins: [], coin: 'BTC',
 };
 /** 只读：其他模块取异动、聪明钱的最新结果 */
 export const overviewState = S;
@@ -361,6 +362,47 @@ function paintDetail(rows) {
     ${r.f && r.f.meta ? `<p class="ov-meta">${esc(r.f.meta)}</p>` : ''}`;
 }
 
+const SIGNAL_DIR = { long: 'long', short: 'short' };
+
+export function trendText(t, coin) {
+  if (!t) return '4 小时 K 线这次没读到，会自动重试。';
+  const lines = t.longLines.map((l) => `EMA${l.period} ${px(l.value)}（价格在${l.above ? '上' : '下'}）`).join('，');
+  const w = t.dir === 1 ? '多头' : '空头';
+  const head = t.state === 'entry' ? `7/21/56 刚排成${w}。`
+    : t.state === 'hold' ? `${w}排列已 ${ago(t.since).replace('前', '')}，从 ${px(t.entry)} 起${t.move >= 0 ? '浮盈' : '浮亏'} ${pct(t.move * 100, 1)}。散开才离场，中途追进没有回测过。`
+      : t.state === 'exit' ? '7/21/56 刚散开，按规则离场。' : '7/21/56 没有排开。';
+  return `${head}${lines}。${coin === 'XAU' ? '黄金没有回测。' : ''}`;
+}
+
+/** 趋势的三种颜色：刚排开实底，持有中描边，其余不上色 */
+export function trendChip(t) {
+  const dir = t && t.dir ? (t.dir === 1 ? 'long' : 'short') : '';
+  return chip({ dir, on: Boolean(t && t.state === 'entry'), text: trendLabel(t) });
+}
+
+/** 研究页两位博主的结论 + 4h 趋势。只展示，不进上面的多空合计，也不算可开 */
+function paintStudy(rows) {
+  const box = $('ovStudy');
+  if (!box) return;
+  const st = S.study;
+  if (!st) { box.innerHTML = '<p class="pk-empty">正在读日线和 4 小时…</p>'; return; }
+  const one = (name, r) => {
+    const { read, obs } = r;
+    return `<div class="ov-st-c"><em>${name}</em><div>${chip({ dir: SIGNAL_DIR[read.signal] || '', on: Boolean(SIGNAL_DIR[read.signal]), text: read.label })}${obs ? chip({ dir: obs.signal, on: false, text: obs.label }) : ''}</div>
+      <p>${esc(read.why)}</p>${obs ? `<p>${esc(obs.why)}</p>` : ''}</div>`;
+  };
+  const head = ['zxhy189 模拟', 'Ronnie 模拟', '4h EMA 趋势'].map((n) => `<div><strong>${n}</strong> ${backtestTag(n)}<small class="bt-line">${backtestLine(n)}</small></div>`).join('');
+  box.innerHTML = `<div class="ov-st-row ov-st-head"><div></div>${head}</div>` + rows.map(({ coin }) => {
+    const r = st.coins[coin];
+    if (!r) {
+      const failed = st.failed.some((f) => f.sym === coin);
+      return `<div class="ov-st-row"><strong>${esc(coin)}</strong><p class="ov-st-none">${failed ? '这次没读到，会自动重试。' : '研究页没有覆盖这个币。'}</p></div>`;
+    }
+    return `<div class="ov-st-row"><strong>${esc(coin)}</strong>${one('zxhy189', r.zxhy)}${one('Ronnie', r.ronnie)}
+      <div class="ov-st-c"><em>4h 趋势</em><div>${trendChip(r.trend)}</div><p>${esc(trendText(r.trend, coin))}</p></div></div>`;
+  }).join('');
+}
+
 function paintRadar() {
   const box = $('ovRadar');
   if (!S.radar) { box.innerHTML = `<li class="ov-empty">${esc(S.radarNote || '还在扫描 80 个合约…')}</li>`; return; }
@@ -395,6 +437,7 @@ function paint() {
   paintUsdtD();
   paintTable(rows);
   paintDetail(rows);
+  paintStudy(rows);
   paintRadar();
   paintMoney();
   // 整表重画后把键盘焦点还给原来那一行
