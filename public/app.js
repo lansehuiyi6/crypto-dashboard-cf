@@ -744,16 +744,17 @@ function alertAllowedByPref(evKind, edge) {
   return true;
 }
 
-/** 单币页：4h EMA 趋势。研究页没覆盖的币不显示 */
+/** 单币页：4h 和 15m EMA 趋势。研究页没覆盖的币不显示 */
 function trendStripHtml(coin) {
   const st = getStudyReads();
   const r = st && st.coins[coin];
   if (!r) return '';
-  return `<div class="pb80-strip" aria-label="4h EMA 趋势">
-    <div class="pb80-strip-head"><span class="pb80-kicker">4h EMA 趋势</span>${backtestTag('4h EMA 趋势')}${trendChip(r.trend)}</div>
-    <p class="pb80-why">${esc(trendText(r.trend, coin))}</p>
-    <p class="bt-line">${backtestLine('4h EMA 趋势')}</p>
+  const strip = (name, t, note, tf) => `<div class="pb80-strip" aria-label="${name}">
+    <div class="pb80-strip-head"><span class="pb80-kicker">${name}</span>${backtestTag(name)}${trendChip(t, note)}</div>
+    <p class="pb80-why">${esc(trendText(t, coin, tf))}</p>
+    <p class="bt-line">${backtestLine(name)}</p>
   </div>`;
+  return strip('4h EMA 趋势', r.trend, '待观察', '4 小时') + strip('15m EMA 趋势', r.trend15, '回测亏损', '15 分钟');
 }
 
 function snapshotEmaAlerts(board) {

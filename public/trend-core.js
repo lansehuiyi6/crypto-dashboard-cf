@@ -1,8 +1,9 @@
 /**
- * 4 小时 EMA 趋势（待观察）。只看已收盘 K 线。
+ * EMA 7/21/56 排列趋势，4 小时（待观察）和 15 分钟（回测亏损）共用一套规则。只看已收盘 K 线。
  * 7/21/56 刚排开时给试多 / 试空，之后一直拿着，排列散开就提示离场。99/169 只显示，不当条件。
  */
 const H4 = 4 * 3600 * 1000;
+export const M15 = 15 * 60 * 1000;
 
 function ema(values, n) {
   const k = 2 / (n + 1);
@@ -11,8 +12,8 @@ function ema(values, n) {
 }
 
 /** state：entry 刚排开 / hold 持有中 / exit 刚散开 / none 没有排列 */
-export function evaluateEmaTrend(rows, now = Date.now()) {
-  const bars = (rows || []).filter((r) => +r[0] + H4 <= now);
+export function evaluateEmaTrend(rows, now = Date.now(), barMs = H4) {
+  const bars = (rows || []).filter((r) => +r[0] + barMs <= now);
   const n = bars.length;
   if (n < 200) return null;
   const close = bars.map((r) => +r[4]);
@@ -32,14 +33,14 @@ export function evaluateEmaTrend(rows, now = Date.now()) {
   while (start > 0 && side(start - 1) === dir) start -= 1;
   // 进场价 = 排开那根收盘后的下一根开盘；刚排开时下一根还没走完，用收盘价代替
   const entry = start < i ? +bars[start + 1][1] : last;
-  return { ...base, state: start === i ? 'entry' : 'hold', since: +bars[start][0] + H4, entry, move: dir * (last / entry - 1), bars: i - start };
+  return { ...base, state: start === i ? 'entry' : 'hold', since: +bars[start][0] + barMs, entry, move: dir * (last / entry - 1), bars: i - start };
 }
 
-export function trendLabel(t) {
+export function trendLabel(t, note = '待观察') {
   if (!t) return '没读到';
   const w = t.dir === 1 ? '多' : '空';
-  if (t.state === 'entry') return `试${w}（待观察）`;
-  if (t.state === 'hold') return `持${w}中（待观察）`;
+  if (t.state === 'entry') return `试${w}（${note}）`;
+  if (t.state === 'hold') return `持${w}中（${note}）`;
   if (t.state === 'exit') return `${t.was === 1 ? '多' : '空'}单离场`;
   return '不开';
 }

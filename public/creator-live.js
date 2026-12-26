@@ -10,7 +10,7 @@
  */
 
 import { backtestLine } from './backtest.js';
-import { evaluateEmaTrend } from './trend-core.js';
+import { M15, evaluateEmaTrend } from './trend-core.js';
 
 export const STUDY = {
   zxhy: {
@@ -885,16 +885,20 @@ function mainStripHtml(reads) {
   return `今天可开 ${chips.join('')}${waitText}`;
 }
 
-async function fetchKlines(coin, interval) {
+async function fetchRows(coin, interval, limit) {
   const root = coin.futures
     ? 'https://fapi.binance.com/fapi/v1/klines'
     : 'https://api.binance.com/api/v3/klines';
-  // 4 小时多读一些给 EMA 趋势用；博主规则仍然只看最近 120 根
-  const limit = interval === '4h' ? 500 : 90;
   const res = await fetch(`${root}?symbol=${coin.pair}&interval=${interval}&limit=${limit}`);
   if (!res.ok) throw new Error(`${coin.sym} ${interval} ${res.status}`);
   const rows = await res.json();
   if (!Array.isArray(rows) || rows.length < 60) throw new Error(`${coin.sym} ${interval} K 线不够`);
+  return rows;
+}
+
+async function fetchKlines(coin, interval) {
+  // 4 小时多读一些给 EMA 趋势用；博主规则仍然只看最近 120 根
+  const rows = await fetchRows(coin, interval, interval === '4h' ? 500 : 90);
   const used = interval === '4h' ? rows.slice(-120) : rows;
   return { m: structureFromKlines(coin.sym, used, Date.now(), interval), rows };
 }
@@ -915,11 +919,12 @@ export const getStudyReads = () => latest;
 async function readAll() {
   const settled = await Promise.all(COINS.map(async (coin) => {
     try {
-      const [day, h4] = await Promise.all([
+      const [day, h4, m15] = await Promise.all([
         fetchKlines(coin, '1d'),
         fetchKlines(coin, '4h').catch(() => null),
+        fetchRows(coin, '15m', 500).catch(() => null),
       ]);
-      return { ok: true, m: day.m, rows: day.rows, h4: h4 && h4.m, trend: h4 && evaluateEmaTrend(h4.rows) };
+      return { ok: true, m: day.m, rows: day.rows, h4: h4 && h4.m, trend: h4 && evaluateEmaTrend(h4.rows), trend15: m15 && evaluateEmaTrend(m15, Date.now(), M15) };
     } catch (err) {
       return { ok: false, sym: coin.sym, err };
     }

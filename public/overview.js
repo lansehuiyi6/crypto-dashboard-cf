@@ -364,8 +364,8 @@ function paintDetail(rows) {
 
 const SIGNAL_DIR = { long: 'long', short: 'short' };
 
-export function trendText(t, coin) {
-  if (!t) return '4 小时 K 线这次没读到，会自动重试。';
+export function trendText(t, coin, tf = '4 小时') {
+  if (!t) return `${tf} K 线这次没读到，会自动重试。`;
   const lines = t.longLines.map((l) => `EMA${l.period} ${px(l.value)}（价格在${l.above ? '上' : '下'}）`).join('，');
   const w = t.dir === 1 ? '多头' : '空头';
   const head = t.state === 'entry' ? `7/21/56 刚排成${w}。`
@@ -375,23 +375,23 @@ export function trendText(t, coin) {
 }
 
 /** 趋势的三种颜色：刚排开实底，持有中描边，其余不上色 */
-export function trendChip(t) {
+export function trendChip(t, note) {
   const dir = t && t.dir ? (t.dir === 1 ? 'long' : 'short') : '';
-  return chip({ dir, on: Boolean(t && t.state === 'entry'), text: trendLabel(t) });
+  return chip({ dir, on: Boolean(t && t.state === 'entry'), text: trendLabel(t, note) });
 }
 
-/** 研究页两位博主的结论 + 4h 趋势。只展示，不进上面的多空合计，也不算可开 */
+/** 研究页两位博主的结论 + 4h、15m 趋势。只展示，不进上面的多空合计，也不算可开 */
 function paintStudy(rows) {
   const box = $('ovStudy');
   if (!box) return;
   const st = S.study;
-  if (!st) { box.innerHTML = '<p class="pk-empty">正在读日线和 4 小时…</p>'; return; }
+  if (!st) { box.innerHTML = '<p class="pk-empty">正在读日线、4 小时和 15 分钟…</p>'; return; }
   const one = (name, r) => {
     const { read, obs } = r;
     return `<div class="ov-st-c"><em>${name}</em><div>${chip({ dir: SIGNAL_DIR[read.signal] || '', on: Boolean(SIGNAL_DIR[read.signal]), text: read.label })}${obs ? chip({ dir: obs.signal, on: false, text: obs.label }) : ''}</div>
       <p>${esc(read.why)}</p>${obs ? `<p>${esc(obs.why)}</p>` : ''}</div>`;
   };
-  const head = ['zxhy189 模拟', 'Ronnie 模拟', '4h EMA 趋势'].map((n) => `<div><strong>${n}</strong> ${backtestTag(n)}<small class="bt-line">${backtestLine(n)}</small></div>`).join('');
+  const head = ['zxhy189 模拟', 'Ronnie 模拟', '4h EMA 趋势', '15m EMA 趋势'].map((n) => `<div><strong>${n}</strong> ${backtestTag(n)}<small class="bt-line">${backtestLine(n)}</small></div>`).join('');
   box.innerHTML = `<div class="ov-st-row ov-st-head"><div></div>${head}</div>` + rows.map(({ coin }) => {
     const r = st.coins[coin];
     if (!r) {
@@ -399,7 +399,8 @@ function paintStudy(rows) {
       return `<div class="ov-st-row"><strong>${esc(coin)}</strong><p class="ov-st-none">${failed ? '这次没读到，会自动重试。' : '研究页没有覆盖这个币。'}</p></div>`;
     }
     return `<div class="ov-st-row"><strong>${esc(coin)}</strong>${one('zxhy189', r.zxhy)}${one('Ronnie', r.ronnie)}
-      <div class="ov-st-c"><em>4h 趋势</em><div>${trendChip(r.trend)}</div><p>${esc(trendText(r.trend, coin))}</p></div></div>`;
+      <div class="ov-st-c"><em>4h 趋势</em><div>${trendChip(r.trend)}</div><p>${esc(trendText(r.trend, coin))}</p></div>
+      <div class="ov-st-c"><em>15m 趋势</em><div>${trendChip(r.trend15, '回测亏损')}</div><p>${esc(trendText(r.trend15, coin, '15 分钟'))}</p></div></div>`;
   }).join('');
 }
 

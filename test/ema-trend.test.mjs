@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateEmaTrend, trendLabel } from '../public/trend-core.js';
+import { M15, evaluateEmaTrend, trendLabel } from '../public/trend-core.js';
 import { trendText } from '../public/overview.js';
 
 const H4 = 4 * 3600 * 1000;
@@ -28,4 +28,15 @@ test('没收盘的 4 小时不参与，根数不够不下结论', () => {
   assert.deepEqual(evaluateEmaTrend(rows.slice(0, n + 1), (n + 1) * H4 - 1), at(n));
   assert.equal(at(150), null);
   assert.match(trendText(null, 'BTC'), /没读到/);
+});
+
+test('15 分钟用同一套规则，标注写回测亏损', () => {
+  const quick = rows.map((r, i) => [i * M15, ...r.slice(1)]);
+  for (const n of [320, 340, 380, 400]) {
+    const a = at(n);
+    const b = evaluateEmaTrend(quick.slice(0, n), n * M15, M15);
+    assert.deepEqual([b.state, b.dir, b.entry], [a.state, a.dir, a.entry]);
+  }
+  assert.match(trendLabel({ state: 'entry', dir: -1 }, '回测亏损'), /^试空（回测亏损）$/);
+  assert.match(trendText(null, 'BTC', '15 分钟'), /^15 分钟/);
 });
