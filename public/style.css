@@ -4185,3 +4185,8 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
   .lv-list small { grid-column: 2 / -1; }
 }
 #aiSignalBody > .tab-btn { margin-bottom: 20px; }
+
+/* EMA 反转扫描 */
+.rev-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; margin-bottom: 20px; }
+@media (max-width: 1000px) { .rev-grid { grid-template-columns: minmax(0, 1fr); } }
+#emaRevBody .signal-tabs { margin-bottom: 12px; }

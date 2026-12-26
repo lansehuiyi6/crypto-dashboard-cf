@@ -94,6 +94,7 @@
       <nav class="coin-picker" id="radarJump" aria-label="跳到栏目">
         <button type="button" data-jump="radarSection">异动雷达</button>
         <button type="button" data-jump="aiSignalSection">AI 信号模拟</button>
+        <button type="button" data-jump="emaRevSection">EMA 反转</button>
         <button type="button" data-jump="valuescanSection">ValueScan</button>
         <button type="button" data-jump="pb80Section">回踩 80</button>
         <button type="button" data-jump="reversalSection">反转信号</button>
@@ -139,6 +140,18 @@
         </div>
       </details>
       <div id="aiSignalBody"><div class="loading">等待加载…</div></div>
+    </section>
+
+    <section class="rev-section" id="emaRevSection">
+      <div class="section-kicker">独立栏 · 不写进共振、开仓资格和通知</div>
+      <div class="ema-board-title-row">
+        <h2>EMA 反转扫描</h2>
+        <span data-bt="EMA 反转"></span>
+        <span class="ema-badge" id="emaRevBadge">等异动雷达读完</span>
+      </div>
+      <p class="bt-line" data-bt-line="EMA 反转"></p>
+      <p class="ema-board-lead">成交额前 80 的合约，15 分钟 EMA5/21/55 连续排列 15 小时以上，然后 EMA5 反向穿过 EMA21：涨了很久转弱就试空，跌了很久转强就试多。止损 1.5 倍 ATR，止盈 3 倍 ATR，会随波动变化。这是逆势单，回测只到打平，仓位要轻。</p>
+      <div id="emaRevBody"><div class="loading">等待加载…</div></div>
     </section>
 
     <section class="valuescan-section" id="valuescanSection">

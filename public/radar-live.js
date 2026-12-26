@@ -7,6 +7,7 @@ import {
 } from './radar-core.js';
 import { pageJob } from './pages.js';
 import { updateOverview } from './overview.js';
+import { initReversal, updateReversal } from './reversal-live.js';
 import { initAiSignals, updateAiSignals } from './ai-signal-live.js';
 import { GROUPS, valuescanRows } from './valuescan-live.js';
 
@@ -246,6 +247,7 @@ export async function loadRadar(force = false) {
     });
     paint();
     updateAiSignals(byCoin);
+    updateReversal(byCoin);
     badge.textContent = `${state.scanned} 个合约 · ${clock(bar * BAR_MS)} 收盘`
       + (failed ? ` · ${failed} 个失败` : '') + (noOi ? ` · ${noOi} 个缺持仓数据` : '');
   } catch (e) {
@@ -268,6 +270,7 @@ async function loadOverlap() {
 
 export function initRadar() {
   initAiSignals();
+  initReversal();
   const tabs = $('radarTabs');
   if (!tabs) return;
   tabs.addEventListener('click', (e) => {

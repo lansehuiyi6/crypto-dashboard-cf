@@ -54,7 +54,7 @@ export function classify(x, lim = LIMITS) {
 export function parseBars(raw, now = Date.now()) {
   const out = [];
   for (const k of raw || []) {
-    const b = { t: +k[0], c: +k[4], h: +k[2], l: +k[3], q: +k[7], buy: +k[10] };
+    const b = { t: +k[0], o: +k[1], c: +k[4], h: +k[2], l: +k[3], q: +k[7], buy: +k[10] };
     if (!(b.c > 0) || !Number.isFinite(b.q) || b.t + BAR_MS > now) continue;
     out.push(b);
   }
