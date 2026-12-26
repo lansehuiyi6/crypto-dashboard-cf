@@ -25,6 +25,7 @@ import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js
 import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
 import { loadHlSmartMoney } from './hl-live.js';
 import { initRadar, loadRadar } from './radar-live.js';
+import { initPicks, loadPicks, paintPicks } from './picks.js';
 import { initValuescan, loadValuescan, paintValuescan } from './valuescan-live.js';
 
 const KLINE_LIMIT = 160;
@@ -3980,15 +3981,22 @@ initRadar();
 setPb80Repaint(() => {
   if (lastEmaBoard) renderEmaCards(lastEmaBoard);
   updateOverview();
+  paintPicks();
   paintValuescan();
 });
-initValuescan({
-  boardFor: (coin) => (lastEmaBoard && lastEmaBoard['1m'] && lastEmaBoard['1m'][coin] ? lastEmaBoard : null),
+const extraCoinDeps = {
   isWatched: (coin) => Boolean(getStrategySymbolMap()[coin]),
   readInto: (board, coin, symbol) => fetchSymbolIntoBoard(board, coin, symbol, false, getKlinesInMemory),
   loadPb80: (symbols) => { loadPb80({ symbols }).catch(() => {}); },
   addPair: (coin, symbol) => addTempPair({ coin, symbol }, { jump: false }),
+};
+initValuescan({
+  ...extraCoinDeps,
+  boardFor: (coin) => (lastEmaBoard && lastEmaBoard['1m'] && lastEmaBoard['1m'][coin] ? lastEmaBoard : null),
 });
+initPicks(extraCoinDeps);
+// 让关注的币先读完，再查候选币；K 线各有保鲜期，每分钟跑一次只会重拉短周期
+setTimeout(() => pageJob('home', 60000, loadPicks), 6000);
 // 只在对应分页打开时才拉，首页不为它们等
 pageJob('radar', 180000, loadValuescan);
 pageJob('radar', 300000, () => loadOwnSignals());
@@ -3998,7 +4006,7 @@ pageJob('coin', 300000, loadMarketSignals);
 pageJob('money', 60000, fetchGoldPrice);
 pageJob('study', 60000, () => window.loadCreatorStudy?.());
 onPage((page, arg) => {
-  if (page === 'home') updateOverview();
+  if (page === 'home') { updateOverview(); paintPicks(); }
   if (page === 'coin') {
     coinView = (arg || coinView).toUpperCase();
     renderCoinPage();

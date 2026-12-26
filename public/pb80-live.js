@@ -43,6 +43,13 @@ export function getPb80Read(symbol) {
   return hit && hit.at ? hit : null;
 }
 
+/** 成交额前 24 里现在可以进场的 */
+export function getPb80Entries() {
+  return lastTop.map((t) => ({ coin: coinOf(t.symbol), read: cache.get(t.symbol)?.read }))
+    .filter((x) => x.read && x.read.state === 'entry')
+    .map((x) => ({ coin: x.coin, dir: x.read.dir === 1 ? 'long' : 'short' }));
+}
+
 export function setPb80Repaint(fn) {
   repaint = fn;
 }

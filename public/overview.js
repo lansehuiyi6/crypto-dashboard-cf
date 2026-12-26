@@ -22,6 +22,8 @@ const S = {
   symbols: {}, board: null, scalp: {}, prices: {}, usdtD: null, market: null,
   hl: null, radar: null, radarNote: '', scalpCoins: [], coin: 'BTC',
 };
+/** 只读：其他模块取异动、聪明钱的最新结果 */
+export const overviewState = S;
 let timer = null;
 
 const $ = (id) => document.getElementById(id);
@@ -177,7 +179,7 @@ function priceOf(coin) {
 }
 
 /** 一句话说还差什么 */
-function missText(r) {
+export function missText(r) {
   if (r.opens.length) return r.opens.map((o) => `${o.name} ${o.act}${o.text ? `，${o.text}` : ''}`).join('；');
   if (r.pending.length) return r.pending.length > 3 ? `${r.pending.length} 项还没读到` : `${r.pending.join('、')} 还没读到`;
   const wait = r.v && r.v.advice && r.v.advice.waitFor;
@@ -204,20 +206,24 @@ function sumOf(r) {
 export const chip = (c) => `<span class="ov-chip${c.dir ? ` is-${c.dir}` : ''}${c.on ? ' is-on' : ''}" title="${esc(c.tip || '')}">${esc(c.text)}</span>`;
 export const tone = (n) => (n > 0 ? 'rise' : n < 0 ? 'fall' : '');
 
+/** 逆势：策略自己写了「轻仓」（大周期反向），或反向的列不少于同向的列 */
+export function isCounter(o, r) {
+  const [same, against] = o.dir === 'long' ? [r.nL, r.nS] : [r.nS, r.nL];
+  return /轻仓/.test(o.act || '') || against >= same;
+}
+
 function paintHead(rows) {
   const opens = rows.flatMap((r) => r.opens.map((o) => ({ ...o, r })));
   const pending = rows.filter((r) => r.pending.length);
   const coins = [...new Set(opens.map((o) => o.r.coin))];
-  // 反向的列不少于同向的列，就是逆着多数周期做
-  const isCounter = (o) => (o.dir === 'long' ? o.r.nS >= o.r.nL : o.r.nL >= o.r.nS);
-  const withTrend = [...new Set(opens.filter((o) => !isCounter(o)).map((o) => o.r.coin))];
+  const withTrend = [...new Set(opens.filter((o) => !isCounter(o, o.r)).map((o) => o.r.coin))];
   let title;
   let text;
   if (opens.length) {
-    opens.sort((a, b) => isCounter(a) - isCounter(b));
+    opens.sort((a, b) => isCounter(a, a.r) - isCounter(b, b.r));
     title = withTrend.length
-      ? `${withTrend.length} 个币有顺势的开仓条件`
-      : `没有顺势的单，${coins.length} 个币只有逆势轻仓信号`;
+      ? `关注的币里 ${withTrend.length} 个有顺势的开仓条件`
+      : `关注的币没有顺势的单，${coins.length} 个只有逆势轻仓信号`;
     text = '';
   } else if (pending.length === rows.length) {
     const failed = rows.some((r) => Object.values(r.cells).includes(MISS));
@@ -227,7 +233,7 @@ function paintHead(rows) {
     title = '已读到的策略里没有可开的单';
     text = `${pending.map((r) => r.coin).join('、')} 还有策略没读到，先不下结论。`;
   } else {
-    title = '现在没有可开的单';
+    title = '关注的币现在没有可开的单';
     const near = [...rows].sort((a, b) => Math.abs(b.nL - b.nS) - Math.abs(a.nL - a.nS))[0];
     const gap = Math.abs(near.nL - near.nS);
     text = `${rows.length} 个币都还差条件。`
@@ -241,9 +247,9 @@ function paintHead(rows) {
   const html = opens.map((o) => {
     const against = o.dir === 'long' ? o.r.nS : o.r.nL;
     return `<li><a href="#coin/${encodeURIComponent(o.r.coin)}"><strong>${esc(o.r.coin)}</strong>
-      <span class="ov-chip is-${o.dir}${isCounter(o) ? '' : ' is-on'}">${esc(o.act)}</span>
+      <span class="ov-chip is-${o.dir}${isCounter(o, o.r) ? '' : ' is-on'}">${esc(o.act)}</span>
       <span class="ov-o-info">${esc([o.name, o.text].filter(Boolean).join(' · '))}</span>
-      <small>${against ? `${against} 项反向，仓位要轻` : '没有反向'}</small></a></li>`;
+      <small>${against ? `${against} 项反向，仓位要轻` : isCounter(o, o.r) ? '大周期反向，仓位要轻' : '没有反向'}</small></a></li>`;
   }).join('');
   if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html; }
   list.hidden = !opens.length;

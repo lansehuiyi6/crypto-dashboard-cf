@@ -6,7 +6,7 @@ import { ago, chip, esc, pct, px, readCoin, tone } from './overview.js';
 
 const URL_DIRECT = 'https://api.valuescan.ai/api/ai-choose/zones/observation/page';
 const TOP = 5;
-const GROUPS = [
+export const GROUPS = [
   { id: 'FUNDS', name: '异动看涨', dir: 'long' },
   { id: 'CHANCE', name: '机会看涨', dir: 'long' },
   { id: 'RISK', name: '风险看跌', dir: 'short' },
@@ -176,12 +176,24 @@ async function readStrategies() {
   }
 }
 
+let readAt = 0;
+async function refreshRows() {
+  const got = await fetchRows();
+  rows = got.list;
+  fetchedAt = got.at;
+  readAt = Date.now();
+  failed = false;
+}
+
+/** 首页选币用：3 分钟内读过就直接给 */
+export async function valuescanRows() {
+  if (!rows || Date.now() - readAt > 180000) await refreshRows();
+  return rows;
+}
+
 export async function loadValuescan() {
   try {
-    const got = await fetchRows();
-    rows = got.list;
-    fetchedAt = got.at;
-    failed = false;
+    await refreshRows();
   } catch (e) {
     console.warn('ValueScan fetch failed:', e.message);
     failed = true;

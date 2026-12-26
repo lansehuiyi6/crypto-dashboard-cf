@@ -3908,6 +3908,33 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .ov-bar i:last-child { flex: 1; background: var(--short); }
 .ov-list li.ov-empty { display: block; color: var(--text-secondary); }
 
+/* 首页：其他币的机会 */
+.pk-box { border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-secondary); overflow: hidden; font-variant-numeric: tabular-nums; }
+.pk-box h3 { padding: 8px 16px; font-size: 13px; font-weight: 600; color: var(--text-secondary); background: var(--bg-tertiary); }
+.pk-box ul { list-style: none; }
+.pk-box li { display: grid; grid-template-columns: 150px 84px minmax(0, 3fr) minmax(0, 2fr) 100px; align-items: center; gap: 6px 16px; padding: 9px 16px; border-top: 1px solid var(--border-color); }
+.pk-coin strong { display: block; font-size: 16px; overflow-wrap: anywhere; }
+.pk-box small { font-size: 13px; color: var(--text-secondary); }
+.pk-info > span { display: block; overflow-wrap: anywhere; }
+.pk-srcs { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.pk-src { padding: 1px 8px; border: 1px solid #3a5273; border-radius: 6px; font-size: 13px; color: #c3ccd6; }
+.pk-src.is-clash { border-color: #6b5520; color: var(--amber); }
+.pk-empty { margin: 0; padding: 14px 16px; color: var(--text-secondary); }
+.pk-foot { margin: 6px 0 0; font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.pk-foot:empty { display: none; }
+@media (max-width: 1000px) {
+  .pk-box li { grid-template-columns: 150px 84px minmax(0, 1fr) 100px; }
+  .pk-srcs { grid-column: 1 / -1; grid-row: 2; }
+  .pk-box .vs-act { grid-column: 4; grid-row: 1; }
+}
+@media (max-width: 760px) {
+  .pk-box h3 { padding: 8px 12px; }
+  .pk-box li { grid-template-columns: minmax(0, 1fr) 84px auto; gap: 8px 10px; padding: 10px 12px; }
+  .pk-info { grid-column: 1 / -1; grid-row: 2; }
+  .pk-srcs { grid-row: 3; }
+  .pk-box .vs-act { grid-column: 3; }
+}
+
 /* ValueScan 榜单：左边是榜单数据，右边是本站策略读数 */
 .vs-group { margin: 14px 0 0; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-secondary); overflow: hidden; }
 .vs-group h3 { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px; font-size: 16px; background: var(--bg-tertiary); }
