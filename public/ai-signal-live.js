@@ -1,10 +1,11 @@
 /** 异动页「AI 信号模拟」时间线。K 线直接用异动雷达那一份，不另外请求币安。不进共振、开仓资格和通知 */
 import { esc, pct, px, ago, tone } from './overview.js';
-import { trackSignals } from './ai-signal-core.js';
+import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
+import { parseBars } from './radar-core.js';
 
 const DAY = 24 * 3600 * 1000;
 const PAGE = 12;
-const state = { tracks: [], at: 0, kind: 'all', coin: '', more: false };
+const state = { tracks: [], at: 0, kind: 'all', coin: '', more: false, byCoin: new Map(), extra: new Map() };
 const $ = (id) => document.getElementById(id);
 const coinOf = (s) => s.replace(/USDT$/, '');
 
@@ -68,12 +69,68 @@ function trackHtml(t) {
     <small>${esc(ago(t.at))}开始 · 最新：${label}</small></button>`;
 }
 
+/** 选中一个币时的说明：在不在追踪、现在离触发还差多少 */
+function coinHtml() {
+  const bars = state.byCoin.get(state.coin) || state.extra.get(state.coin);
+  if (!bars) return '';
+  const coin = esc(coinOf(state.coin));
+  if (bars.length <= WARMUP) return `<div class="ai-one"><strong>${coin}</strong> 上线不久，K 线不够，算不了。</div>`;
+  const like = (probability(signalFeatures(bars).at(-1)) * 100).toFixed(1);
+  const mine = state.tracks.filter((t) => t.symbol === state.coin);
+  const live = mine.find((t) => !t.end);
+  const now = live
+    ? `正在追踪：${esc(ago(live.at))}开始，起始价 ${px(live.price)}，到现在 <span class="${tone(live.now)}">${pct(live.now * 100, 1)}</span>`
+    : mine.length ? '近 24 小时有过信号，已经结束' : '近 24 小时没有触发过信号';
+  return `<div class="ai-one"><strong>${coin}</strong> 现价 ${px(bars.at(-1).c)} · ${now}。<br>现在和 ValueScan 会推送的样子的相似度 ${like}%，到 ${(START_P * 100).toFixed(1)}% 才会开始追踪。这不是上涨概率。</div>`;
+}
+
+async function readExtra(symbol) {
+  const res = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=15m&limit=499`, { signal: AbortSignal.timeout(15000) });
+  if (res.status === 400) throw new Error('币安没有这个合约');
+  if (!res.ok) throw new Error('币安暂时读不到，稍后再试');
+  return parseBars(await res.json());
+}
+
+const recent = (tracks) => tracks.map((t) => ({ ...t, events: t.events.filter((e) => Date.now() - e.t < DAY) }))
+  .filter((t) => t.events.length);
+
+function rebuild() {
+  state.tracks = recent([...state.byCoin, ...state.extra].flatMap(([s, bars]) => trackSignals(s, bars)));
+}
+
+async function pickCoin(text) {
+  const msg = $('aiPickMsg');
+  const raw = text.trim().toUpperCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/USDT$/, '');
+  msg.textContent = '';
+  let symbol = '';
+  if (raw) {
+    symbol = [`${raw}USDT`, `1000${raw}USDT`].find((s) => state.byCoin.has(s)) || `${raw}USDT`;
+    if (!state.byCoin.has(symbol)) {
+      msg.textContent = '正在读…';
+      try {
+        const bars = await readExtra(symbol);
+        state.extra = new Map([[symbol, bars]]);
+        rebuild();
+        msg.textContent = '不在成交额前 80，单独读取';
+      } catch (e) {
+        msg.textContent = e.name === 'TimeoutError' || e instanceof TypeError ? '币安暂时读不到，稍后再试' : e.message;
+        return;
+      }
+    }
+  }
+  state.coin = symbol;
+  state.kind = 'all';
+  state.more = false;
+  paint();
+}
+
 function paint() {
   const box = $('aiSignalBody');
   if (!box) return;
-  const live = state.tracks.filter((t) => !t.end).sort((a, b) => b.at - a.at);
+  const live = state.tracks.filter((t) => !t.end && state.byCoin.has(t.symbol)).sort((a, b) => b.at - a.at);
   const match = FILTERS.find(([k]) => k === state.kind)[2];
   const all = state.tracks.filter((t) => !state.coin || t.symbol === state.coin)
+    .filter((t) => state.coin || state.byCoin.has(t.symbol))
     .flatMap((track) => track.events.filter((e) => match(e.kind)).map((e) => ({ track, e })))
     .sort((a, b) => b.e.t - a.e.t || b.track.events.indexOf(b.e) - a.track.events.indexOf(a.e));
   const list = state.more ? all : all.slice(0, PAGE);
@@ -81,7 +138,7 @@ function paint() {
     <h3>正在追踪 <small>${live.length} 个 · 百分比是开始追踪到现在的涨跌</small></h3>
     <p class="radar-when">从成交额前 80 的合约里选：资金和量价像 ValueScan 会推送的就开始追踪，约 8 小时没有新动静或跌 5% 就移出。按开始时间排列，不代表看好程度。</p>
     <div class="ai-tracks">${live.map(trackHtml).join('') || '<p class="pk-empty">现在没有正在追踪的币。</p>'}</div>
-    <div class="signal-tabs">${FILTERS.map(([k, n]) => `<button type="button" class="tab-btn${state.kind === k ? ' active' : ''}" data-ai-kind="${k}">${n}</button>`).join('')}${state.coin ? `<button type="button" class="tab-btn active" data-ai-coin="">只看 ${esc(coinOf(state.coin))} ×</button>` : ''}</div>
+    ${coinHtml()}<div class="signal-tabs">${FILTERS.map(([k, n]) => `<button type="button" class="tab-btn${state.kind === k ? ' active' : ''}" data-ai-kind="${k}">${n}</button>`).join('')}${state.coin ? `<button type="button" class="tab-btn active" data-ai-coin="">只看 ${esc(coinOf(state.coin))} ×</button>` : ''}</div>
     <ol class="ai-line">${list.map(eventHtml).join('') || '<li class="ai-none">近 24 小时没有这类信号。</li>'}</ol>
     ${all.length > PAGE ? `<button type="button" class="tab-btn" data-ai-more>${state.more ? '收起' : `再看 ${all.length - PAGE} 条`}</button>` : ''}`;
 }
@@ -89,9 +146,23 @@ function paint() {
 /** 雷达每轮读完后调用。byCoin: Map<symbol, bars> */
 export function updateAiSignals(byCoin) {
   const now = Date.now();
-  state.tracks = [...byCoin].flatMap(([symbol, bars]) => trackSignals(symbol, bars))
-    .map((t) => ({ ...t, events: t.events.filter((e) => now - e.t < DAY) }))
-    .filter((t) => t.events.length);
+  state.byCoin = byCoin;
+  const list = $('aiPickList');
+  if (list) list.innerHTML = [...byCoin.keys()].map((s) => `<option value="${esc(coinOf(s))}"></option>`).join('');
+  const old = state.extra;
+  state.extra = new Map();
+  rebuild();
+  // 正在看的币不在前 80 里：跟着每轮一起更新，读不到就先留旧的
+  if (state.coin && !byCoin.has(state.coin)) {
+    const symbol = state.coin;
+    if (old.has(symbol)) { state.extra = old; rebuild(); }
+    readExtra(symbol).then((bars) => {
+      if (state.coin !== symbol) return;
+      state.extra = new Map([[symbol, bars]]);
+      rebuild();
+      paint();
+    }).catch(() => {});
+  }
   state.at = now;
   const badge = $('aiSignalBadge');
   if (badge) badge.textContent = `${byCoin.size} 个合约 · ${clock(now)} 更新`;
@@ -99,6 +170,11 @@ export function updateAiSignals(byCoin) {
 }
 
 export function initAiSignals() {
+  $('aiPick')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (state.at) pickCoin($('aiPickCoin').value);
+    else $('aiPickMsg').textContent = '合约还在读，稍等几秒';
+  });
   const box = $('aiSignalBody');
   if (!box) return;
   box.addEventListener('click', (ev) => {

@@ -24,6 +24,7 @@
       <nav class="nav" aria-label="页面">
         <a href="#home" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9"/></svg><span>总览</span></a>
         <a href="#radar" data-nav="radar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>异动</span></a>
+        <a href="#reversal" data-nav="reversal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 10 8l4 5M20 8v8h-8M20 16l-6-6"/></svg><span>反转</span></a>
         <a href="#engine" data-nav="engine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6"/></svg><span>强弱榜</span></a>
         <a href="#coin" data-nav="coin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20V8"/></svg><span>单币详情</span></a>
         <a href="#money" data-nav="money"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 8h14M5 8l-3 6h6zM19 8l-3 6h6z"/></svg><span>聪明钱</span></a>
@@ -95,10 +96,8 @@
       <nav class="coin-picker" id="radarJump" aria-label="跳到栏目">
         <button type="button" data-jump="radarSection">异动雷达</button>
         <button type="button" data-jump="aiSignalSection">AI 信号模拟</button>
-        <button type="button" data-jump="emaRevSection">EMA 反转</button>
         <button type="button" data-jump="valuescanSection">ValueScan</button>
         <button type="button" data-jump="pb80Section">回踩 80</button>
-        <button type="button" data-jump="reversalSection">反转信号</button>
       </nav>
     <section class="radar-section" id="radarSection">
       <div class="section-kicker">独立栏 · 不写进共振、开仓资格和通知</div>
@@ -136,22 +135,17 @@
           <p><strong>像不像：</strong>用它 10 月下旬到 12 月初的公开推送学习，再拿之后 19 天没见过的检验。模拟的提醒里 33% 前后一小时左右它真的推过，它的推送抓到了 43%。它没有公开公式，还会看现货和链上数据，所以做不到一样。</p>
           <p><strong>赚不赚：</strong>检验期首次提醒后，4 小时后赚钱的占 44%，24 小时后占 41%（扣手续费），都不到一半。它说明哪里资金在动，不说明会涨。</p>
           <p><strong>Alpha：</strong>1 小时主动买入突增，24 小时也是净流入。<strong>短线异动：</strong>1 小时突增，但 24 小时还是净流出。<strong>FOMO：</strong>15 分钟急涨超过 2% 并且放量。<strong>保护本金：</strong>约 2 小时没有新动静。<strong>追踪结束：</strong>约 8 小时没有新动静，或比开始时低了 5%。</p>
-          <p>只覆盖成交额前 80 的合约和近 24 小时。没有模拟「机会看涨」「风险看跌」和 AI 评分，因为免登录能看到的历史太少。</p>
+          <p>时间线只覆盖成交额前 80 的合约和近 24 小时；其他合约可以在「看单个币」里查。没有模拟「机会看涨」「风险看跌」和 AI 评分，因为免登录能看到的历史太少。</p>
         </div>
       </details>
+      <form class="ai-pick" id="aiPick">
+        <label for="aiPickCoin">看单个币</label>
+        <input type="text" id="aiPickCoin" class="ema-temp-input" list="aiPickList" placeholder="如 SOL" autocomplete="off" spellcheck="false" maxlength="20">
+        <datalist id="aiPickList"></datalist>
+        <button type="submit" class="ema-temp-add-btn">查看</button>
+        <span id="aiPickMsg" role="status"></span>
+      </form>
       <div id="aiSignalBody"><div class="loading">等待加载…</div></div>
-    </section>
-
-    <section class="rev-section" id="emaRevSection">
-      <div class="section-kicker">独立栏 · 不写进共振、开仓资格和通知</div>
-      <div class="ema-board-title-row">
-        <h2>EMA 反转扫描</h2>
-        <span data-bt="EMA 反转"></span>
-        <span class="ema-badge" id="emaRevBadge">等异动雷达读完</span>
-      </div>
-      <p class="bt-line" data-bt-line="EMA 反转"></p>
-      <p class="ema-board-lead">成交额前 80 的合约，15 分钟 EMA5/21/55 连续排列 15 小时以上，然后 EMA5 反向穿过 EMA21：涨了很久转弱就试空，跌了很久转强就试多。止损 1.5 倍 ATR，止盈 3 倍 ATR，会随波动变化。这是逆势单，回测只到打平，仓位要轻。</p>
-      <div id="emaRevBody"><div class="loading">等待加载…</div></div>
     </section>
 
     <section class="valuescan-section" id="valuescanSection">
@@ -209,38 +203,35 @@
       <div class="pb80-record" id="pb80Record"><h3>两版止盈模拟战绩</h3><p>稍后读取历史 K 线计算…</p></div>
     </section>
 
-    <div class="short-term-stack">
-      <!-- === 涨势反转专区 === -->
-      <section class="reversal-section" id="reversalSection">
-        <div class="reversal-header">
-          <h2>📉 涨势反转信号 <span class="reversal-badge">EMA Death Cross</span></h2>
-          <div class="reversal-desc">
-            检测长期上涨后的顶部反转信号：1h 级别 <code>EMA5 &gt; EMA21 &gt; EMA56</code> 多头排列 → EMA5 死叉 EMA21<br>
-            通常意味着阶段性顶部，是做空/止盈的时机。强度评分越高，反转可信度越高。
-          </div>
-        </div>
-
-        <div class="reversal-cards" id="reversalCards">
-          <div class="loading">正在扫描 1h EMA 死叉信号...</div>
-        </div>
-      </section>
-
-      <!-- === 跌势反转专区 === -->
-      <section class="reversal-section bottom-reversal-section" id="bottomReversalSection">
-        <div class="reversal-header bottom-reversal-header">
-          <h2>📈 跌势反转信号 <span class="reversal-badge bottom-reversal-badge">EMA Golden Cross</span></h2>
-          <div class="reversal-desc bottom-reversal-desc">
-            检测长期下跌后的底部反转信号：1h 级别 <code>EMA5 &lt; EMA21 &lt; EMA56</code> 空头排列 → EMA5 金叉 EMA21<br>
-            通常意味着阶段性底部，是做多/抄底的时机。强度评分越高，反转可信度越高。
-          </div>
-        </div>
-
-        <div class="reversal-cards" id="bottomReversalCards">
-          <div class="loading">正在扫描 1h EMA 金叉信号...</div>
-        </div>
-      </section>
     </div>
 
+    <div class="page" data-page="reversal">
+      <div class="section-kicker">独立页 · 不写进共振、开仓资格和通知</div>
+      <div class="ema-board-title-row"><h2>反转扫描</h2></div>
+      <p class="ema-board-lead">涨了很久转弱就试空，跌了很久转强就试多。同一批成交额前 80 的合约，分 15 分钟和 1 小时两套看。都是逆势单，仓位要轻。两个周期同向在检验里并没有更好，别因此加仓。</p>
+      <div class="signal-tabs" id="revTabs"></div>
+
+      <section class="rev-section" id="emaRevSection">
+        <div class="ema-board-title-row">
+          <h2>15 分钟反转</h2>
+          <span data-bt="EMA 反转"></span>
+          <span class="ema-badge" id="emaRevBadge">等异动雷达读完</span>
+        </div>
+        <p class="bt-line" data-bt-line="EMA 反转"></p>
+        <p class="ema-board-lead">EMA5/21/55 连续排列 15 小时以上，然后 EMA5 反向穿过 EMA21。止损 1.5 倍 ATR，止盈 3 倍 ATR，会随波动变化。</p>
+        <div id="emaRevBody"><div class="loading">等待加载…</div></div>
+      </section>
+
+      <section class="rev-section" id="hourRevSection">
+        <div class="ema-board-title-row">
+          <h2>1 小时反转（涨势 / 跌势反转）</h2>
+          <span data-bt="1h 反转"></span>
+          <span class="ema-badge" id="hourRevBadge">等异动雷达读完</span>
+        </div>
+        <p class="bt-line" data-bt-line="1h 反转"></p>
+        <p class="ema-board-lead">48 小时涨跌超过 5%，EMA5 刚反向穿过 EMA21，但 EMA21 还没翻过 EMA56。参考出场：3 倍 ATR 止损，最多拿 24 小时。「其他大市值币」来自每小时的扫描，只有触发，没有止损。</p>
+        <div id="hourRevBody"><div class="loading">等待加载…</div></div>
+      </section>
     </div>
 
     <!-- === 自有信号引擎 === -->

@@ -3740,6 +3740,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; touch-action: man
 .page { display: none; }
 body[data-page="home"] .page[data-page="home"],
 body[data-page="radar"] .page[data-page="radar"],
+body[data-page="reversal"] .page[data-page="reversal"],
 body[data-page="engine"] .page[data-page="engine"],
 body[data-page="coin"] .page[data-page="coin"],
 body[data-page="money"] .page[data-page="money"],
@@ -4190,7 +4191,9 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 /* EMA 反转扫描 */
 .rev-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; margin-bottom: 20px; }
 @media (max-width: 1000px) { .rev-grid { grid-template-columns: minmax(0, 1fr); } }
-#emaRevBody .signal-tabs { margin-bottom: 12px; }
+#revTabs { margin: 12px 0 20px; }
+.ai-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.ai-one { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--border, #30363d); border-radius: 8px; line-height: 1.7; }
 
 .stage-tabs { flex: 1 0 100%; }
 .stage-tabs summary { cursor: pointer; padding: 8px 0; font-size: 13px; }

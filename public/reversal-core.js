@@ -72,3 +72,67 @@ export function scanReversal(symbol, bars) {
   const near = !p && ride >= RIDE && gap < 0.25 && gap < before;
   return { trades, watch: near ? { symbol, side: up ? -1 : 1, ride, gap, price: c[z] } : null };
 }
+
+const HOUR = 3600 * 1000;
+const H_STOP_ATR = 3;
+const H_HOLD = 24;
+const H_FIRST = 96; // 往前要看 48 小时，EMA56 也要先走一段
+
+function toHours(bars) {
+  const out = [];
+  for (let i = bars.findIndex((b) => b.t % HOUR === 0); i >= 0 && i + 3 < bars.length; i += 4) {
+    const g = bars.slice(i, i + 4);
+    if (g[0].t % HOUR || g[3].t - g[0].t !== 3 * BAR) return []; // 缺 K 线就不算
+    out.push({ t: g[0].t, o: g[0].o, c: g[3].c, h: Math.max(...g.map((b) => b.h)), l: Math.min(...g.map((b) => b.l)) });
+  }
+  return out;
+}
+
+/**
+ * 1 小时「涨势 / 跌势反转」，条件和 signal-engine.js 的 detectTrendReversal / detectBottomReversal 相同，
+ * 但用 15 分钟 K 线拼出已收盘的小时线，每小时整点后就能算。
+ * 出场是检验里选的：3 倍 ATR 止损（进场时定死），最多拿 24 小时。
+ */
+export function scanHourly(symbol, bars) {
+  const hs = toHours(bars);
+  const n = hs.length;
+  if (n <= H_FIRST) return [];
+  const c = hs.map((b) => b.c);
+  const a = ema(c, 5);
+  const b = ema(c, 21);
+  const d = ema(c, 56);
+  const atr = ema(hs.map((x, i) => (i ? Math.max(x.h - x.l, Math.abs(x.h - c[i - 1]), Math.abs(x.l - c[i - 1])) : x.h - x.l)), 14);
+  const match = (i, s) => {
+    const g = (x, y) => (s < 0 ? x > y : x < y); // 试空看的是之前多头排列
+    const lined = (j) => g(a[j], b[j]) && g(b[j], d[j]);
+    const move = -s * (c[i] / c[i - 48] - 1);
+    return (lined(i - 24) || lined(i - 48)) && g(b[i], a[i]) && g(b[i], d[i])
+      && (!g(b[i - 12], a[i - 12]) || !g(b[i - 6], a[i - 6])) && move >= 0.05;
+  };
+  const trades = [];
+  for (const side of [1, -1]) {
+    let seen = match(H_FIRST, side) ? H_FIRST : -99; // 一开始就成立的不知道何时触发，不列
+    for (let i = H_FIRST + 1; i < n; i++) {
+      if (!match(i, side)) continue;
+      const fresh = i - seen > 12;
+      seen = i;
+      if (!fresh) continue;
+      const entry = hs[i + 1] ? hs[i + 1].o : c[i];
+      const t = { symbol, side, at: hs[i].t + HOUR, entry, stop: entry - side * atr[i] * H_STOP_ATR, state: 'open', before: c[i] / c[i - 48] - 1 };
+      t.until = t.at + H_HOLD * HOUR;
+      for (let j = i + 1; j < n && t.state === 'open'; j++) {
+        const x = hs[j];
+        if (side > 0 ? x.l <= t.stop : x.h >= t.stop) {
+          t.state = 'stop';
+          t.exit = side > 0 ? Math.min(x.o, t.stop) : Math.max(x.o, t.stop);
+        } else if (j - i >= H_HOLD) {
+          t.state = 'time';
+          t.exit = x.c;
+        }
+      }
+      t.move = side * ((t.state === 'open' ? bars.at(-1).c : t.exit) / entry - 1);
+      trades.push(t);
+    }
+  }
+  return trades;
+}
