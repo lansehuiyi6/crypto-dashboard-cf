@@ -2,6 +2,7 @@
  * 首页总览：把各策略已经算好的结果并排放在一张表里。
  * 只读别处的结果，不产生新信号，不改共振 / 开仓资格 / 通知。
  */
+import { scanText } from './scan-live.js';
 import { backtestLine, backtestOf, backtestTag } from './backtest.js';
 import { evaluateTfForecast } from './ema-core.js';
 import { getPb80Read } from './pb80-live.js';
@@ -281,7 +282,7 @@ function paintHead(rows) {
   const fresh = $('scanAge');
   if (fresh) {
     const t = at ? new Date(at).getTime() : NaN;
-    fresh.textContent = Number.isFinite(t) ? `扫描数据 ${ago(t)}` : '';
+    fresh.textContent = scanText(S.scan, Number.isFinite(t) ? ago(t) : '');
     fresh.classList.toggle('is-old', isScanOld(t));
   }
 }
@@ -359,7 +360,7 @@ function paintDetail(rows) {
     return `<div class="ov-tf${d.dir ? ` is-${d.dir}` : ''}"><span>${n}</span><strong>${esc(d.text)}</strong></div>`;
   }).join('')}</div>
     <ul class="ov-why">${lines.map(([n, c, t]) => `<li><strong>${n}</strong>${chip(c)}<span>${backtestTag(n)} ${esc(t || '')}${backtestOf(n).win ? `<small class="bt-line">${backtestLine(n)}</small>` : ''}</span></li>`).join('')}</ul>
-    ${r.f && r.f.meta ? `<p class="ov-meta">${esc(r.f.meta)}</p>` : ''}`;
+    ${r.f && r.f.meta ? `<p class="ov-meta">${esc(r.f.meta)}</p>` : ''}${levelLine(r.coin)}`;
 }
 
 const SIGNAL_DIR = { long: 'long', short: 'short' };
@@ -372,6 +373,16 @@ export function trendText(t, coin, tf = '4 小时') {
     : t.state === 'hold' ? `${w}排列已 ${ago(t.since).replace('前', '')}，从 ${px(t.entry)} 起${t.move >= 0 ? '浮盈' : '浮亏'} ${pct(t.move * 100, 1)}。散开才离场，中途追进没有回测过。`
       : t.state === 'exit' ? '7/21/56 刚散开，按规则离场。' : '7/21/56 没有排开。';
   return `${head}${lines}。${coin === 'XAU' ? '黄金没有回测。' : ''}`;
+}
+
+export const levelText = (c) => (c.high / c.low - 1 < 0.001 ? px(c.mid) : `${px(c.low)}–${px(c.high)}`);
+
+/** 首页依据里的一行：最近的支撑和阻力 */
+function levelLine(coin) {
+  const v = S.study && S.study.coins[coin] && S.study.coins[coin].levels;
+  if (!v) return '';
+  const one = (name, c) => (c ? `${name} ${levelText(c)}（${pct((c.mid / v.price - 1) * 100, 1)}，${c.names.join('、')}）` : `${name}没有`);
+  return `<p class="ov-meta">关键价位（只作参考）：${esc(`${one('下方', v.supports[0])}；${one('上方', v.resistances[0])}`)}</p>`;
 }
 
 /** 趋势的三种颜色：刚排开实底，持有中描边，其余不上色 */

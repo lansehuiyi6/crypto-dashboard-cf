@@ -7,6 +7,7 @@ import {
 import { patchMajorsFromCoin } from './market-signals.js';
 import { emptyHistory, enrichWithLifecycle, getLifecycle, sideOf, EXPIRE_HOURS } from './signal-tracker.js';
 import { applyFilter, summarizeSignals, stageStatsFromSignals } from './filters.js';
+import { countExtra, refuseReason, scanView } from './scan-refresh.js';
 import { fetchUsdtMFuturesBases, hasUsdtMFutures, toBaseSet } from './binance-futures.js';
 
 const VS_PAGE_URL = 'https://www.valuescan.io';
@@ -281,14 +282,30 @@ export class SignalStore {
     if (path === '/snapshot') return this.handleSnapshot();
     if (path === '/ingest') return this.handleIngest(request);
     if (path === '/scan-status') {
-      const old = this.getValue('scan_status');
-      if (request.method !== 'POST') return json(old || {});
+      const old = this.scanStatus();
+      if (request.method !== 'POST') return json({ ...old, ...scanView(old) });
       const row = await request.json();
       // 失败的响应里没有到期时间，沿用上次的
-      this.putValue('scan_status', row.ok ? row : { ...row, expiresAt: old?.expiresAt ?? null });
+      this.putValue('scan_status', { ...row, extra: old.extra, expiresAt: row.ok ? row.expiresAt : old.expiresAt ?? null });
       return json({ ok: true });
     }
+    if (path === '/scan-claim') return this.handleScanClaim();
     return json({ error: 'not found' }, 404);
+  }
+
+  scanStatus() {
+    return { ...(this.getValue('scan_status') || {}), dataAt: this.getValue('scan_meta')?.timestamp || null };
+  }
+
+  /** 判断和占位在同一步完成，几个人同时打开也只放行一个 */
+  handleScanClaim() {
+    const now = Date.now();
+    const s = this.scanStatus();
+    const reason = refuseReason(s, now);
+    if (reason) return json({ go: false, reason, ...scanView(s, now) });
+    const { dataAt, ...row } = s;
+    this.putValue('scan_status', { ...row, at: now, ok: true, status: 'claimed', extra: countExtra(s.extra, now) });
+    return json({ go: true, dataAt, running: true, startedAt: now });
   }
 
   nextAlarmDelay(result) {

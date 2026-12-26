@@ -20,7 +20,7 @@ import {
   parseTradeSymbol,
 } from './ema-core.js';
 import { SCALP_SYMBOLS, evaluateScalp } from './scalp-core.js';
-import { initOverview, updateOverview, ago, isScanOld, esc, trendChip, trendText } from './overview.js';
+import { initOverview, updateOverview, ago, isScanOld, esc, levelText, pct, px as pxShort, trendChip, trendText } from './overview.js';
 import { getStudyReads, loadStudyReads } from './creator-live.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { backtestLine, backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
@@ -30,6 +30,7 @@ import { loadPb80Record } from './pb80-record.js';
 paintBacktestTags();
 import { loadHlSmartMoney } from './hl-live.js';
 import { initRadar, loadRadar } from './radar-live.js';
+import { refreshOnOpen } from './scan-live.js';
 import { loadTokenNotice } from './token-notice.js';
 import { initPicks, loadPicks, paintPicks } from './picks.js';
 import { initValuescan, loadValuescan, paintValuescan } from './valuescan-live.js';
@@ -745,6 +746,23 @@ function alertAllowedByPref(evKind, edge) {
   return true;
 }
 
+/** 单币页：斐波那契、枢轴和 20 天高低点合成的支撑阻力 */
+function levelStripHtml(v) {
+  if (!v) return '';
+  const row = (c, side) => `<li><b class="${side === '阻力' ? 'fall' : 'rise'}">${side}</b><strong>${levelText(c)}</strong><span>${pct((c.mid / v.price - 1) * 100, 1)}</span><small>${esc(c.names.join('、'))}${c.n > 1 ? `<em>${c.n} 种方法重合</em>` : ''}</small></li>`;
+  const s = v.swing;
+  const day = (t) => new Date(t).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' });
+  const why = s
+    ? `近 20 天从 ${s.up ? `${day(s.lowAt)} 的 ${pxShort(s.low)} 涨到 ${day(s.highAt)} 的 ${pxShort(s.high)}` : `${day(s.highAt)} 的 ${pxShort(s.high)} 跌到 ${day(s.lowAt)} 的 ${pxShort(s.low)}`}，斐波那契按这一段算${s.up ? '回调' : '反弹'}位。`
+    : '近 20 天波动太小，没有像样的波段，不画斐波那契。';
+  return `<div class="pb80-strip" aria-label="关键价位">
+    <div class="pb80-strip-head"><span class="pb80-kicker">关键价位</span>${backtestTag('关键价位')}</div>
+    <p class="pb80-why">${esc(why)}</p>
+    <ul class="lv-list">${[...v.resistances].reverse().map((c) => row(c, '阻力')).join('')}<li class="lv-now"><b>现价</b><strong>${pxShort(v.price)}</strong><span></span><small>${v.inside ? `正好在 ${esc(v.inside.names.join('、'))} 上` : ''}</small></li>${v.supports.map((c) => row(c, '支撑')).join('')}</ul>
+    <p class="bt-line">检验过：碰到斐波那契位后先反弹的占 47.4%，随便取的比例位占 48.0%，没有区别。用来看离哪些价位近、定止损止盈，不要单独拿来开仓。</p>
+  </div>`;
+}
+
 /** 单币页：4h 和 15m EMA 趋势。研究页没覆盖的币不显示 */
 function trendStripHtml(coin) {
   const st = getStudyReads();
@@ -755,7 +773,7 @@ function trendStripHtml(coin) {
     <p class="pb80-why">${esc(trendText(t, coin, tf))}</p>
     <p class="bt-line">${backtestLine(name)}</p>
   </div>`;
-  return strip('4h EMA 趋势', r.trend, '待观察', '4 小时') + strip('15m EMA 趋势', r.trend15, '回测亏损', '15 分钟');
+  return levelStripHtml(r.levels) + strip('4h EMA 趋势', r.trend, '待观察', '4 小时') + strip('15m EMA 趋势', r.trend15, '回测亏损', '15 分钟');
 }
 
 function snapshotEmaAlerts(board) {
@@ -4072,6 +4090,15 @@ initOverview();
 setTimeout(() => { // 等本文件下面的 let 都初始化完
   initPages();
   refreshAll();
+  refreshOnOpen({
+    onState: (scan) => updateOverview({ scan }),
+    onFresh: () => {
+      lastSignalData = null;
+      loadHlSmartMoney().catch(() => {});
+      fetchOverview();
+      if (document.body.dataset.page === 'radar') { loadOwnSignals(); loadReversalSignals(); loadBottomReversalSignals(); }
+    },
+  });
 }, 0);
 setInterval(() => {
   loadPb80({ force: false, symbols: Object.values(getStrategySymbolMap()) }).catch(() => {});

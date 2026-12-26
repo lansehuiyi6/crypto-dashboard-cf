@@ -4149,3 +4149,39 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 }
 
 .token-notice { margin: 0 0 14px; padding: 10px 16px; border: 1px solid var(--amber); border-radius: var(--radius); font-size: 14px; line-height: 1.6; color: var(--amber); overflow-wrap: anywhere; }
+
+/* 关键价位 */
+.lv-list { list-style: none; margin: 8px 0; padding: 0; font-size: 13px; }
+.lv-list li { display: grid; grid-template-columns: 40px minmax(110px, auto) 60px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--border-color); font-variant-numeric: tabular-nums; }
+.lv-list b { font-weight: 600; }
+.lv-list span, .lv-list small { color: var(--text-secondary); font-size: 12px; }
+.lv-list em { margin-left: 8px; font-style: normal; color: var(--amber); }
+.lv-list .lv-now { background: rgba(88, 166, 255, 0.08); }
+
+/* AI 信号模拟 */
+.ai-section h3 { margin: 16px 0 8px; font-size: 15px; }
+.ai-section h3 small { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+.ai-tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.ai-track { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 9px 12px; min-height: 44px; text-align: left; font: inherit; color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius); cursor: pointer; }
+.ai-track:hover { border-color: var(--border-hover); }
+.ai-track[aria-pressed="true"] { border-color: #58a6ff; }
+.ai-track small { grid-column: 1 / -1; font-size: 12px; color: var(--text-secondary); }
+.ai-line { list-style: none; margin: 12px 0; padding: 0 0 0 6px; }
+.ai-ev { position: relative; padding: 0 0 20px 22px; border-left: 2px solid var(--border-color); }
+.ai-ev::before { content: ""; position: absolute; left: -6px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--border-hover); }
+.ai-ev.is-new::before { background: #58a6ff; }
+.ai-ev time { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ai-ev h4 { margin: 3px 0; font-size: 15px; }
+.ai-ev p { margin: 0 0 7px; font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
+.ai-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-tag { padding: 2px 9px; font: inherit; font-size: 12px; color: var(--text-secondary); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 6px; }
+.ai-tag.is-coin { color: #58a6ff; cursor: pointer; }
+.ai-tag.is-up { color: var(--long); }
+.ai-tag.is-mark, .ai-tag.is-warn { color: var(--amber); }
+.ai-tag.is-info { color: #a78bfa; }
+.ai-tag.is-end { color: var(--short); }
+@media (max-width: 760px) {
+  .lv-list li { grid-template-columns: 36px 1fr auto; }
+  .lv-list small { grid-column: 2 / -1; }
+}
+#aiSignalBody > .tab-btn { margin-bottom: 20px; }

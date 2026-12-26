@@ -7,6 +7,7 @@ import {
 } from './radar-core.js';
 import { pageJob } from './pages.js';
 import { updateOverview } from './overview.js';
+import { initAiSignals, updateAiSignals } from './ai-signal-live.js';
 import { GROUPS, valuescanRows } from './valuescan-live.js';
 
 const FAPI = 'https://fapi.binance.com';
@@ -205,6 +206,7 @@ export async function loadRadar(force = false) {
     const symbols = await loadUniverse();
     const eps = [];
     const normals = {};
+    const byCoin = new Map();
     let btcFeat = null;
     let done = 0;
     let failed = 0;
@@ -216,6 +218,7 @@ export async function loadRadar(force = false) {
         if (symbol === 'BTCUSDT') btcFeat = new Map(feats.map((x) => [x.t, x]));
         if (feats.length && feats.every((x) => x.oz == null)) noOi += 1;
         normals[symbol] = normalMove(bars);
+        byCoin.set(symbol, bars);
         eps.push(...episodes(symbol, bars, feats, btcFeat));
       } catch (e) {
         failed += 1;
@@ -242,6 +245,7 @@ export async function loadRadar(force = false) {
       eps, record: trackRecord(eps, normals), loadedBar: bar, scanned: symbols.length - failed, failed, noOi,
     });
     paint();
+    updateAiSignals(byCoin);
     badge.textContent = `${state.scanned} 个合约 · ${clock(bar * BAR_MS)} 收盘`
       + (failed ? ` · ${failed} 个失败` : '') + (noOi ? ` · ${noOi} 个缺持仓数据` : '');
   } catch (e) {
@@ -263,6 +267,7 @@ async function loadOverlap() {
 }
 
 export function initRadar() {
+  initAiSignals();
   const tabs = $('radarTabs');
   if (!tabs) return;
   tabs.addEventListener('click', (e) => {

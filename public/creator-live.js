@@ -10,6 +10,7 @@
  */
 
 import { backtestLine } from './backtest.js';
+import { evaluateLevels } from './levels-core.js';
 import { M15, evaluateEmaTrend } from './trend-core.js';
 
 export const STUDY = {
@@ -924,7 +925,7 @@ async function readAll() {
         fetchKlines(coin, '4h').catch(() => null),
         fetchRows(coin, '15m', 500).catch(() => null),
       ]);
-      return { ok: true, m: day.m, rows: day.rows, h4: h4 && h4.m, trend: h4 && evaluateEmaTrend(h4.rows), trend15: m15 && evaluateEmaTrend(m15, Date.now(), M15) };
+      return { ok: true, m: day.m, rows: day.rows, h4: h4 && h4.m, trend: h4 && evaluateEmaTrend(h4.rows), levels: h4 && evaluateLevels(h4.rows, day.rows), trend15: m15 && evaluateEmaTrend(m15, Date.now(), M15) };
     } catch (err) {
       return { ok: false, sym: coin.sym, err };
     }

@@ -1,5 +1,6 @@
 import { SignalStore, getStore } from './store.js';
 import { dispatchAndRecord } from './dispatch-scan.js';
+import { cronCanSkip } from './scan-refresh.js';
 import { assembleMarketSignals } from './market-signals.js';
 import { fetchBinancePrices, fetchGlobalOverview, inverseHint } from './live-market.js';
 import { fetchStrategyBoard, fetchUsdtDStrategies, normalizeBoard, boardHasRows, mergeBoards, analyzeOneSymbol } from './ema-strategy.js';
@@ -77,6 +78,11 @@ async function valuescanBoard(ctx) {
     return old ? json(old) : json({ error: e.message }, 502);
   }
 }
+
+const saveScanStatus = (env) => (row) => getStore(env).fetch('https://do/scan-status', {
+  method: 'POST',
+  body: JSON.stringify(row),
+});
 
 function isUpstreamRateLimit(res, parsed) {
   if (!res.ok) return true;
@@ -166,6 +172,17 @@ async function handleApi(request, env, ctx) {
     });
   }
 
+  if (pathname === '/api/scan-refresh') {
+    if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
+    const claim = await (await getStore(env).fetch('https://do/scan-claim')).json();
+    if (!claim.go) return json(claim);
+    try {
+      await dispatchAndRecord(env, saveScanStatus(env));
+      return json(claim);
+    } catch {
+      return json({ go: false, reason: 'failed', dataAt: claim.dataAt, running: false }, 502);
+    }
+  }
   if (pathname === '/api/scan-status') return getStore(env).fetch('https://do/scan-status');
   if (pathname === '/api/valuescan/board') return valuescanBoard(ctx);
   if (pathname === '/api/valuescan/long') {
@@ -394,9 +411,8 @@ export default {
 
   // Worker 不自己扫（免费档 CPU 和子请求不够），只负责准时叫醒 GitHub Actions
   async scheduled(event, env) {
-    await dispatchAndRecord(env, (row) => getStore(env).fetch('https://do/scan-status', {
-      method: 'POST',
-      body: JSON.stringify(row),
-    }));
+    const last = await getStore(env).fetch('https://do/scan-status').then((r) => r.json()).catch(() => ({}));
+    if (cronCanSkip(last)) return;
+    await dispatchAndRecord(env, saveScanStatus(env));
   },
 };
