@@ -79,6 +79,7 @@ function paint() {
   const list = state.more ? all : all.slice(0, PAGE);
   box.innerHTML = `
     <h3>正在追踪 <small>${live.length} 个 · 百分比是开始追踪到现在的涨跌</small></h3>
+    <p class="radar-when">从成交额前 80 的合约里选：资金和量价像 ValueScan 会推送的就开始追踪，约 8 小时没有新动静或跌 5% 就移出。按开始时间排列，不代表看好程度。</p>
     <div class="ai-tracks">${live.map(trackHtml).join('') || '<p class="pk-empty">现在没有正在追踪的币。</p>'}</div>
     <div class="signal-tabs">${FILTERS.map(([k, n]) => `<button type="button" class="tab-btn${state.kind === k ? ' active' : ''}" data-ai-kind="${k}">${n}</button>`).join('')}${state.coin ? `<button type="button" class="tab-btn active" data-ai-coin="">只看 ${esc(coinOf(state.coin))} ×</button>` : ''}</div>
     <ol class="ai-line">${list.map(eventHtml).join('') || '<li class="ai-none">近 24 小时没有这类信号。</li>'}</ol>

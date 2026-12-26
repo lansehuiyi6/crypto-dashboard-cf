@@ -3190,7 +3190,7 @@ async function loadMarketSignals() {
 
 let currentSignalFilter = 'all';
 let currentStageFilter = '';
-let currentSignalType = ''; // 强烈买入/建议买入/值得关注等点击筛选
+let currentSignalType = ''; // 很强/偏强/略强等点击筛选
 let currentStrategyDir = ''; // 15m_long | 15m_short | 1h_long | 1h_short | resonance | watch
 let lastSignalData = null;
 const SIGNAL_STRAT_BULL_N = 25;
@@ -3733,12 +3733,12 @@ async function loadOwnSignals(filter, stage) {
     }
 
     summaryEl.innerHTML = `
-      ${clickableStat(s.strongBuy, '强烈买入', 'strongBuy', '#00e676')}
-      ${clickableStat(s.buy, '建议买入', 'buy', '#76ff03')}
-      ${clickableStat(s.watch, '值得关注', 'watch', '#ffd54f')}
+      ${clickableStat(s.strongBuy, '很强', 'strongBuy', '#00e676')}
+      ${clickableStat(s.buy, '偏强', 'buy', '#76ff03')}
+      ${clickableStat(s.watch, '略强', 'watch', '#ffd54f')}
       ${clickableStat(s.neutral, '中性', 'neutral', '#b0bec5')}
-      ${clickableStat(s.caution, '谨慎', 'caution', '#ff9800')}
-      ${clickableStat(s.riskAlert, '风险预警', 'riskAlert', '#ff5252')}
+      ${clickableStat(s.caution, '偏弱', 'caution', '#ff9800')}
+      ${clickableStat(s.riskAlert, '很弱', 'riskAlert', '#ff5252')}
       <div class="signal-stat-divider"></div>
       ${clickableFilterStat(s.fomoCount, 'FOMO', 'fomo', '#e040fb')}
       ${clickableFilterStat(s.fundMovementBullish, '放量上涨', 'fundInflow', '#00e676')}
@@ -3755,7 +3755,7 @@ async function loadOwnSignals(filter, stage) {
       </div>
       ${cacheTag}
       ${data.futuresOnly
-        ? `<span class="cache-tag live">币安U本位 ${data.futuresPairCount || ''}</span>`
+        ? `<span class="cache-tag live">只看币安合约${data.futuresListDate ? ` · 名单 ${data.futuresListDate}` : ''}</span>`
         : '<span class="cache-tag">合约列表暂不可用，未过滤</span>'}
     `;
 
@@ -3822,9 +3822,20 @@ async function loadOwnSignals(filter, stage) {
   }
 }
 
+// 打分只反映最近的强弱，不写成买卖建议
+const GRADE_TEXT = {
+  'STRONG BUY': ['很强', '近期涨幅和成交量都很突出，追高风险也大'],
+  BUY: ['偏强', '近期多数周期在涨'],
+  WATCH: ['略强', '近期略偏涨'],
+  NEUTRAL: ['中性', '涨跌不明显'],
+  CAUTION: ['偏弱', '近期多数周期在跌'],
+  'RISK ALERT': ['很弱', '近期跌得多，也可能反弹'],
+};
+
 function renderSignalCard(sig) {
   const sc = sig.scores;
   const signal = sig.signal;
+  const grade = GRADE_TEXT[signal.label] || [signal.labelCn, signal.desc];
   const ch = sig.changes;
   const fm = sig.fundMovement;
   const fomo = sig.fomo;
@@ -3947,8 +3958,8 @@ function renderSignalCard(sig) {
             <span class="score-num" style="color:${scoreColor};">${sc.composite}</span>
           </div>
           <div class="score-label">
-            <span class="signal-label" style="color:${scoreColor};">${signal.icon} ${signal.labelCn}</span>
-            <span class="signal-desc">${signal.desc}</span>
+            <span class="signal-label" style="color:${scoreColor};">${signal.icon} ${grade[0]}</span>
+            <span class="signal-desc">${grade[1]}</span>
           </div>
         </div>
         <div class="score-subs">
@@ -3968,12 +3979,12 @@ function renderSignalCard(sig) {
 
       <div class="signal-card-bottom">
         <div class="signal-bb-ratio">
-          <span class="bb-label">多空比</span>
+          <span class="bb-label">上涨周期</span>
           <div class="bb-bar">
             <div class="bb-bull" style="width:${bullPct}%;"></div>
             <div class="bb-bear" style="width:${bearPct}%;"></div>
           </div>
-          <span class="bb-text">多 ${bullPct}% / 空 ${bearPct}%</span>
+          <span class="bb-text">涨 ${bullPct}% / 跌 ${bearPct}%</span>
         </div>
         <div class="signal-badges">${fomoBadge}${fmBadge}</div>
         <div class="signal-vol-info">24h量 ${fmtUsd(sig.volume24h)}</div>
@@ -4072,7 +4083,7 @@ setTimeout(() => { pageJob('home', 5 * 60000, loadStudyForCards); pageJob('coin'
 setTimeout(() => pageJob('radar', 15 * 60000, loadPb80Record), 12000);
 // 只在对应分页打开时才拉，首页不为它们等
 pageJob('radar', 180000, loadValuescan);
-pageJob('radar', 300000, () => loadOwnSignals());
+pageJob('engine', 300000, () => loadOwnSignals());
 pageJob('radar', 300000, loadReversalSignals);
 pageJob('radar', 300000, loadBottomReversalSignals);
 pageJob('coin', 300000, loadMarketSignals);
@@ -4096,7 +4107,8 @@ setTimeout(() => { // 等本文件下面的 let 都初始化完
       lastSignalData = null;
       loadHlSmartMoney().catch(() => {});
       fetchOverview();
-      if (document.body.dataset.page === 'radar') { loadOwnSignals(); loadReversalSignals(); loadBottomReversalSignals(); }
+      if (document.body.dataset.page === 'radar') { loadReversalSignals(); loadBottomReversalSignals(); }
+      if (document.body.dataset.page === 'engine') loadOwnSignals();
     },
   });
 }, 0);

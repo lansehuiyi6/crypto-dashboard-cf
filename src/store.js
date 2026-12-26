@@ -8,7 +8,8 @@ import { patchMajorsFromCoin } from './market-signals.js';
 import { emptyHistory, enrichWithLifecycle, getLifecycle, sideOf, EXPIRE_HOURS } from './signal-tracker.js';
 import { applyFilter, summarizeSignals, stageStatsFromSignals } from './filters.js';
 import { countExtra, refuseReason, scanView } from './scan-refresh.js';
-import { fetchUsdtMFuturesBases, hasUsdtMFutures, toBaseSet } from './binance-futures.js';
+import { SNAPSHOT_DATE } from './futures-snapshot.js';
+import { fetchUsdtMFuturesBases, hasUsdtMFutures, snapshotBases, toBaseSet } from './binance-futures.js';
 
 const VS_PAGE_URL = 'https://www.valuescan.io';
 
@@ -327,6 +328,8 @@ export class SignalStore {
   }
 
   async getUsdtMFuturesBases() {
+    // 币安常拒绝 Cloudflare 的地址：失败后 1 小时内不再试，免得每次打开都白等
+    if (Date.now() - (this.futuresFailAt || 0) < 3600 * 1000) return null;
     const cached = this.getValue('binance_usdt_m');
     if (cached?.bases?.length && Date.now() - Number(cached.ts || 0) < FUTURES_BASES_TTL_MS) {
       return toBaseSet(cached.bases);
@@ -338,6 +341,7 @@ export class SignalStore {
     } catch (e) {
       console.warn('[signal-store] binance futures list failed', e.message);
       if (cached?.bases?.length) return toBaseSet(cached.bases);
+      this.futuresFailAt = Date.now();
       return null;
     }
   }
@@ -372,9 +376,8 @@ export class SignalStore {
     // 以前是先取评分最高的 50 个再过滤，看跌 / 反转 / 资金异动几乎必然为空。
     const all = this.lightRows();
     const futuresBases = await this.getUsdtMFuturesBases();
-    const universe = futuresBases
-      ? all.filter((s) => hasUsdtMFutures(s.symbol, futuresBases))
-      : all;
+    const bases = futuresBases || snapshotBases();
+    const universe = all.filter((s) => hasUsdtMFutures(s.symbol, bases));
     const picked = applyFilter(universe, filter, minScore, stage, signalType);
     const filtered = this.loadPublished(picked.map((s) => s.symbol));
     const histBase = this.getCachedStats() || {};
@@ -391,8 +394,8 @@ export class SignalStore {
       cachedAt: meta?.timestamp ? new Date(meta.timestamp).toISOString() : null,
       scanning,
       progress: scanning && job ? this.progressOf(job) : null,
-      futuresOnly: !!futuresBases,
-      futuresPairCount: futuresBases ? futuresBases.size : 0,
+      futuresOnly: true,
+      futuresListDate: futuresBases ? null : SNAPSHOT_DATE,
     });
   }
 

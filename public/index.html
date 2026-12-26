@@ -24,6 +24,7 @@
       <nav class="nav" aria-label="页面">
         <a href="#home" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9"/></svg><span>总览</span></a>
         <a href="#radar" data-nav="radar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>异动</span></a>
+        <a href="#engine" data-nav="engine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6"/></svg><span>强弱榜</span></a>
         <a href="#coin" data-nav="coin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20V8"/></svg><span>单币详情</span></a>
         <a href="#money" data-nav="money"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 8h14M5 8l-3 6h6zM19 8l-3 6h6z"/></svg><span>聪明钱</span></a>
         <a href="#study" data-nav="study"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg><span>研究</span></a>
@@ -98,7 +99,6 @@
         <button type="button" data-jump="valuescanSection">ValueScan</button>
         <button type="button" data-jump="pb80Section">回踩 80</button>
         <button type="button" data-jump="reversalSection">反转信号</button>
-        <button type="button" data-jump="signalEngineSection">自有引擎</button>
       </nav>
     <section class="radar-section" id="radarSection">
       <div class="section-kicker">独立栏 · 不写进共振、开仓资格和通知</div>
@@ -241,28 +241,32 @@
       </section>
     </div>
 
+    </div>
+
     <!-- === 自有信号引擎 === -->
+    <div class="page" data-page="engine">
     <section class="signal-engine-section" id="signalEngineSection">
       <div class="signal-engine-header">
         <div class="signal-engine-title-row">
-          <h2>自有信号引擎 <span class="engine-badge">AI Signal Engine</span> <span class="engine-badge">仅币安 U 本位合约</span></h2>
+          <h2>自有信号引擎 <span data-bt="自有引擎"></span> <span class="engine-badge">仅币安 U 本位合约</span></h2>
           <button class="btn-collapse" id="collapseBtn" title="折叠/展开">
             <svg class="collapse-icon" width="16" height="16" viewBox="0 0 16 16" fill="none">
               <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
         </div>
+        <p class="ema-board-lead">市值前 250 里有币安合约的币，按 1 小时、24 小时、7 天、30 天涨跌和成交量打强弱分。分高只说明最近涨得多，不是买入信号；检验里高分的币之后并没有涨得更好。放量和反转只覆盖市值前 50。</p>
         <div class="signal-tabs" id="signalTabs">
           <button class="tab-btn active" data-filter="all">全部</button>
-          <button class="tab-btn" data-filter="bullish">看涨信号</button>
-          <button class="tab-btn" data-filter="bearish">看跌信号</button>
+          <button class="tab-btn" data-filter="bullish">偏强</button>
+          <button class="tab-btn" data-filter="bearish">偏弱</button>
           <button class="tab-btn" data-filter="fomo">FOMO</button>
           <button class="tab-btn" data-filter="fundMovement" title="24h 成交额相对前几天均值放大，只覆盖市值前 20">放量异动</button>
           <button class="tab-btn" data-filter="fundInflow">放量上涨</button>
           <button class="tab-btn" data-filter="fundOutflow">放量下跌</button>
           <button class="tab-btn tab-btn-reversal" data-filter="reversal">📉 涨势反转</button>
           <button class="tab-btn tab-btn-bottom-reversal" data-filter="bottomReversal">📈 跌势反转</button>
-          <span class="tab-divider"></span>
+          <details class="stage-tabs"><summary>按阶段筛选</summary>
           <button class="tab-btn" data-filter="all" data-stage="emerging">🆕 新信号</button>
           <button class="tab-btn" data-filter="all" data-stage="initial">🌱 初始阶段</button>
           <button class="tab-btn" data-filter="all" data-stage="active">⚡ 活跃阶段</button>
@@ -271,6 +275,7 @@
           <span class="tab-divider"></span>
           <button class="tab-btn" data-filter="all" data-stage="extended">📈 行情扩展</button>
           <button class="tab-btn" data-filter="all" data-stage="exhaustion">⚠️ 可耗竭</button>
+          </details>
         </div>
       </div>
 

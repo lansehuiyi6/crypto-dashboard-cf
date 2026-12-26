@@ -1,12 +1,17 @@
 /**
  * 币安 U 本位永续合约交易对（用于自有信号只展示可开合约的币）
  */
+import { SNAPSHOT_BASES } from './futures-snapshot.js';
+
 const FAPI_EXCHANGE_INFO = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
 const FAPI_TICKER_PRICE = 'https://fapi.binance.com/fapi/v1/ticker/price';
 const FETCH_HEADERS = {
   Accept: 'application/json',
   'User-Agent': 'Mozilla/5.0 (compatible; CryptoDashboard/1.0)',
 };
+
+// 稳定币也有合约，但给它打强弱分没有意义
+const STABLES = new Set(['USDC', 'FDUSD', 'TUSD', 'USDE', 'USD1', 'DAI', 'RLUSD', 'PYUSD']);
 
 function addBaseAliases(set, rawBase) {
   const b = String(rawBase || '').toUpperCase();
@@ -60,10 +65,17 @@ export async function fetchUsdtMFuturesBases() {
   return [...set];
 }
 
+/** 备用名单，和在线名单用同一套别名规则 */
+export function snapshotBases() {
+  const set = new Set();
+  SNAPSHOT_BASES.forEach((b) => addBaseAliases(set, b));
+  return set;
+}
+
 export function hasUsdtMFutures(symbol, bases) {
   if (!bases || !bases.size) return false;
-  const s = String(symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (!s) return false;
+  const s = String(symbol || '').toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+  if (!s || STABLES.has(s)) return false;
   if (bases.has(s)) return true;
   if (bases.has('1000' + s) || bases.has('10000' + s) || bases.has('1000000' + s)) return true;
   if (bases.has('1M' + s)) return true;

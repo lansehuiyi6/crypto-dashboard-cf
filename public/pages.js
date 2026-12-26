@@ -1,6 +1,6 @@
 /** 分页、配色开关、按页加载。所有栏目都还在 DOM 里，只切换显示。 */
 
-const PAGES = ['home', 'radar', 'coin', 'money', 'study'];
+const PAGES = ['home', 'radar', 'engine', 'coin', 'money', 'study'];
 const LS_COLOR = 'cd:color';
 const jobs = [];
 const listeners = [];

@@ -3740,6 +3740,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; touch-action: man
 .page { display: none; }
 body[data-page="home"] .page[data-page="home"],
 body[data-page="radar"] .page[data-page="radar"],
+body[data-page="engine"] .page[data-page="engine"],
 body[data-page="coin"] .page[data-page="coin"],
 body[data-page="money"] .page[data-page="money"],
 body[data-page="study"] .page[data-page="study"] { display: block; }
@@ -4190,3 +4191,7 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .rev-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; margin-bottom: 20px; }
 @media (max-width: 1000px) { .rev-grid { grid-template-columns: minmax(0, 1fr); } }
 #emaRevBody .signal-tabs { margin-bottom: 12px; }
+
+.stage-tabs { flex: 1 0 100%; }
+.stage-tabs summary { cursor: pointer; padding: 8px 0; font-size: 13px; }
+@media (max-width: 760px) { #signalTabs { flex-wrap: wrap; overflow-x: visible; } }
