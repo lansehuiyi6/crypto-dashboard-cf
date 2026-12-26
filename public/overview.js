@@ -2,7 +2,7 @@
  * 首页总览：把各策略已经算好的结果并排放在一张表里。
  * 只读别处的结果，不产生新信号，不改共振 / 开仓资格 / 通知。
  */
-import { backtestOf, backtestTag } from './backtest.js';
+import { backtestLine, backtestOf, backtestTag } from './backtest.js';
 import { evaluateTfForecast } from './ema-core.js';
 import { getPb80Read } from './pb80-live.js';
 import { TYPES } from './radar-core.js';
@@ -357,7 +357,7 @@ function paintDetail(rows) {
     const d = tfDir(r.f, k);
     return `<div class="ov-tf${d.dir ? ` is-${d.dir}` : ''}"><span>${n}</span><strong>${esc(d.text)}</strong></div>`;
   }).join('')}</div>
-    <ul class="ov-why">${lines.map(([n, c, t]) => `<li><strong>${n}</strong>${chip(c)}<span>${backtestTag(n)} ${esc(t || '')}</span></li>`).join('')}</ul>
+    <ul class="ov-why">${lines.map(([n, c, t]) => `<li><strong>${n}</strong>${chip(c)}<span>${backtestTag(n)} ${esc(t || '')}${backtestOf(n).win ? `<small class="bt-line">${backtestLine(n)}</small>` : ''}</span></li>`).join('')}</ul>
     ${r.f && r.f.meta ? `<p class="ov-meta">${esc(r.f.meta)}</p>` : ''}`;
 }
 

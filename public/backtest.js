@@ -3,10 +3,14 @@
  * 有新回测时只改这里。没列出的信号一律显示「未回测」。
  */
 const RESULTS = {
-  超短线: { text: '回测亏损', kind: 'loss', tip: '6 个币约 115 天、6,188 笔，扣 0.08% 来回手续费后平均每笔 -0.089%' },
-  开仓资格: { text: '回测亏损', kind: 'loss', tip: '5 个币 2026-10-01 到 12-25 隔天抽样、5,899 笔，扣费后平均每笔 -0.065%' },
-  '回踩 80': { text: '回测打平', kind: 'flat', tip: '12 个币 2025-06 到 2026-12、2,031 笔，胜率 78.3%，扣费后平均每笔 +0.015%，不能确定是真优势' },
+  超短线: { text: '回测亏损', kind: 'loss', win: 47.1, avg: -0.089, n: 6188, tip: '6 个币约 115 天、6,188 笔，扣 0.08% 来回手续费后平均每笔 -0.089%' },
+  开仓资格: { text: '回测亏损', kind: 'loss', win: 41.6, avg: -0.065, n: 5899, tip: '5 个币 2026-10-01 到 12-25 隔天抽样、5,899 笔，扣费后平均每笔 -0.065%' },
+  '回踩 80': { text: '回测打平', kind: 'flat', win: 78.3, avg: 0.015, n: 2031, note: '胜率要过 77.7% 才不亏', tip: '12 个币 2025-06 到 2026-12、2,031 笔，胜率 78.3%，扣费后平均每笔 +0.015%，不能确定是真优势' },
   博主读盘: { text: '回测亏损', kind: 'loss', tip: '6 个币加黄金，持有 3 天：zxhy189 1,512 笔平均 -1.50%，Ronnie 1,262 笔平均 -1.42%，已扣费' },
+  'zxhy189 模拟': { text: '回测亏损', kind: 'loss', win: 44.2, avg: -1.50, n: 1512, note: '持有 3 天', tip: '' },
+  'Ronnie 模拟': { text: '回测亏损', kind: 'loss', win: 44.5, avg: -1.42, n: 1262, note: '持有 3 天', tip: '' },
+  支阻互换: { text: '待观察', kind: 'none', win: 60.8, avg: 0.46, n: 120, note: '持有 5 天，2021 年及以前是亏的', tip: '' },
+  突破回踩: { text: '待观察', kind: 'none', win: 52.9, avg: 1.94, n: 242, note: '持有 5 天，2025 年 10 月以来是亏的', tip: '' },
 };
 const NONE = { text: '未回测', kind: 'none', tip: '这个信号还没有单独回测过' };
 
@@ -17,7 +21,16 @@ export function backtestTag(name) {
   return `<span class="bt-tag is-${b.kind}" title="${b.tip}">${b.text}</span>`;
 }
 
+/** 详情里的一行：胜率一定和平均盈亏放在一起，单看胜率会误导 */
+export function backtestLine(name) {
+  const b = backtestOf(name);
+  if (!Number.isFinite(b.win)) return '还没有回测，胜率未知';
+  const avg = `${b.avg > 0 ? '+' : ''}${b.avg.toFixed(Math.abs(b.avg) < 0.1 ? 3 : 2)}%`;
+  return `历史胜率 ${b.win.toFixed(1)}% · 扣费后平均每笔 ${avg} · ${b.n.toLocaleString('en-US')} 笔${b.note ? ` · ${b.note}` : ''}`;
+}
+
 /** 静态标题上的 <span data-bt="名字"></span> 由这里填 */
 export function paintBacktestTags(root = document) {
   root.querySelectorAll('[data-bt]').forEach((el) => { el.innerHTML = backtestTag(el.dataset.bt); });
+  root.querySelectorAll('[data-bt-line]').forEach((el) => { el.textContent = backtestLine(el.dataset.btLine); });
 }

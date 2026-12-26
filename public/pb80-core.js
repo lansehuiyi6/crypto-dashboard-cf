@@ -22,6 +22,11 @@ export const PB80_RULES = {
   bwMin: 0.03,
 };
 
+/** 只换止盈的对照版：进场、止损、手续费都和上面一样。只用于模拟战绩，不改页面信号。 */
+export const PB80_WIDE = { ...PB80_RULES, partial: 0.5, tpPct: 0.018, trailPct: 0.02 };
+
+export const PB80_RATIOS = '止损 1.8%。旧版：+0.6% 卖 80%，剩余从最高点回撤 1.2% 离场。新版（模拟中）：+1.8% 卖 50%，剩余回撤 2% 离场。止盈后剩余仓位止损不低于开仓价';
+
 export function emaSeries(values, period) {
   const out = new Array(values.length);
   if (!values.length) return out;
@@ -271,13 +276,13 @@ export function readBar(pack, i) {
   return { i, dir, state, long, short, picked, close: m.close[i], openTime: m.openTime[i] };
 }
 
-function tradePnl(side, partial, exitPx, entry) {
+function tradePnl(side, partial, exitPx, entry, rules) {
   const move = side === 1 ? (exitPx / entry - 1) : (entry - exitPx) / entry;
-  if (partial) return PB80_RULES.partial * PB80_RULES.tpPct + (1 - PB80_RULES.partial) * move - PB80_RULES.fee;
-  return move - PB80_RULES.fee;
+  if (partial) return rules.partial * rules.tpPct + (1 - rules.partial) * move - rules.fee;
+  return move - rules.fee;
 }
 
-function closeTrade(pos, exitPx, reason, exitIdx) {
+function closeTrade(pos, exitPx, reason, exitIdx, rules) {
   return {
     side: pos.side,
     entry: pos.entry,
@@ -286,46 +291,86 @@ function closeTrade(pos, exitPx, reason, exitIdx) {
     exitIdx,
     reason,
     partial: pos.partial,
-    pnl: tradePnl(pos.side, pos.partial, exitPx, pos.entry),
+    pnl: tradePnl(pos.side, pos.partial, exitPx, pos.entry, rules),
   };
 }
 
 /** 一根里先看止损。80% 打掉的那根不再用反向影线打剩余仓。 */
-function stepPosition(pos, bar, i, lastBar) {
+function stepPosition(pos, bar, i, lastBar, rules = PB80_RULES) {
   const E = pos.entry;
   const o = bar.open[i];
   const h = bar.high[i];
   const l = bar.low[i];
   const c = bar.close[i];
-  const deadline = i >= pos.entryIdx + PB80_RULES.maxHold - 1 || i === lastBar;
+  const deadline = i >= pos.entryIdx + rules.maxHold - 1 || i === lastBar;
   if (!pos.partial) {
-    const stop = pos.side === 1 ? E * (1 - PB80_RULES.slPct) : E * (1 + PB80_RULES.slPct);
-    const tp = pos.side === 1 ? E * (1 + PB80_RULES.tpPct) : E * (1 - PB80_RULES.tpPct);
+    const stop = pos.side === 1 ? E * (1 - rules.slPct) : E * (1 + rules.slPct);
+    const tp = pos.side === 1 ? E * (1 + rules.tpPct) : E * (1 - rules.tpPct);
     const gapStop = pos.side === 1 ? o <= stop : o >= stop;
-    if (gapStop) return closeTrade(pos, o, 'stop', i);
+    if (gapStop) return closeTrade(pos, o, 'stop', i, rules);
     const hitStop = pos.side === 1 ? l <= stop : h >= stop;
-    if (hitStop) return closeTrade(pos, stop, 'stop', i);
+    if (hitStop) return closeTrade(pos, stop, 'stop', i, rules);
     const hitTp = pos.side === 1 ? h >= tp : l <= tp;
     if (hitTp) {
       pos.partial = true;
       pos.partialIdx = i;
       pos.peak = pos.side === 1 ? h : l;
-      if (deadline) return closeTrade(pos, c, 'time', i);
+      if (deadline) return closeTrade(pos, c, 'time', i, rules);
       return null;
     }
-    if (deadline) return closeTrade(pos, c, 'time', i);
+    if (deadline) return closeTrade(pos, c, 'time', i, rules);
     return null;
   }
   if (i === pos.partialIdx) return null;
-  const trail = pos.side === 1 ? pos.peak * (1 - PB80_RULES.trailPct) : pos.peak * (1 + PB80_RULES.trailPct);
+  const trail = pos.side === 1 ? pos.peak * (1 - rules.trailPct) : pos.peak * (1 + rules.trailPct);
   const stop = pos.side === 1 ? Math.max(E, trail) : Math.min(E, trail);
   const gapStop = pos.side === 1 ? o <= stop : o >= stop;
-  if (gapStop) return closeTrade(pos, o, 'trail', i);
+  if (gapStop) return closeTrade(pos, o, 'trail', i, rules);
   const hitStop = pos.side === 1 ? l <= stop : h >= stop;
-  if (hitStop) return closeTrade(pos, stop, 'trail', i);
+  if (hitStop) return closeTrade(pos, stop, 'trail', i, rules);
   pos.peak = pos.side === 1 ? Math.max(pos.peak, h) : Math.min(pos.peak, l);
-  if (deadline) return closeTrade(pos, c, 'time', i);
+  if (deadline) return closeTrade(pos, c, 'time', i, rules);
   return null;
+}
+
+/**
+ * 同一个信号按旧版、新版各记一笔。两笔都结束后才接下一个信号，这样两边笔数永远相同。
+ * bars 只能是已收盘的 15 分钟。没走完的不强行平仓，放在 open 里。
+ * resume 是下次可以接着算的时间：在它之前的结果不会再变。
+ */
+export function simulatePair(pack, { fromTime = -Infinity } = {}) {
+  const m = pack.m15;
+  const trades = [];
+  let cur = null;
+  let resume = Math.max(fromTime, m.openTime[0] ?? fromTime);
+  for (let i = 80; i < m.n; i++) {
+    if (cur && i >= cur.entryIdx) {
+      for (const [key, rules] of [['old', PB80_RULES], ['wide', PB80_WIDE]]) {
+        if (!cur[key].done) cur[key].done = stepPosition(cur[key], m, i, Infinity, rules);
+      }
+      if (cur.old.done && cur.wide.done) {
+        trades.push({
+          t: m.openTime[cur.entryIdx], side: cur.side, entry: cur.old.entry, old: cur.old.done.pnl, wide: cur.wide.done.pnl,
+        });
+        cur = null;
+      }
+    }
+    if (!cur) {
+      if (m.openTime[i] >= fromTime) {
+        resume = m.openTime[i];
+        const view = i < m.n - 1 ? readBar(pack, i) : null;
+        if (view && view.state === 'entry') {
+          const pos = { side: view.dir, entryIdx: i + 1, entry: m.open[i + 1], partial: false, partialIdx: -1, peak: null };
+          cur = { side: view.dir, entryIdx: i + 1, old: { ...pos }, wide: { ...pos } };
+        }
+      }
+    }
+  }
+  const open = cur && {
+    t: m.openTime[cur.entryIdx], side: cur.side, entry: cur.old.entry,
+    old: cur.old.done ? cur.old.done.pnl : null, wide: cur.wide.done ? cur.wide.done.pnl : null,
+  };
+  return { trades, open, resume };
 }
 
 export function simulatePb80(pack, opts = {}) {
@@ -384,7 +429,7 @@ function sideMeter(side) {
 }
 
 export function describeRead(view) {
-  const ratios = '止损 1.8% · 80% 仓止盈 +0.6% · 余仓止损不低于开仓价，峰值回撤 1.2%';
+  const ratios = PB80_RATIOS;
   if (!view || !view.long.ready) {
     return {
       dir: 0,

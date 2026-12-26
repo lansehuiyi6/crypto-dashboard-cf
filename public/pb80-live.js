@@ -3,12 +3,13 @@
  * 成交额前 24 个有合约的币放在独立栏；关注列表里的币共用同一份缓存。
  */
 
-import { backtestTag } from './backtest.js';
+import { backtestLine, backtestTag } from './backtest.js';
 import {
   D1,
   H1,
   H4,
   M15,
+  PB80_RATIOS,
   dropForming,
   prepareD1,
   prepareH1,
@@ -108,7 +109,7 @@ export function pb80StripHtml(symbol) {
         <span class="strategy-tag watch">读取中</span>
         <span class="pb80-focus">1 小时定方向 · 15 分钟回踩才进</span>
       </div>
-      <p class="pb80-ratios">止损 1.8% · 80% 仓止盈 +0.6% · 余仓止损不低于开仓价，峰值回撤 1.2%</p>
+      <p class="pb80-ratios">${PB80_RATIOS}</p>
     </div>`;
   }
   if (hit.err || !hit.read) {
@@ -119,7 +120,7 @@ export function pb80StripHtml(symbol) {
         <span class="pb80-focus">1 小时定方向 · 15 分钟回踩才进</span>
       </div>
       <p class="pb80-why">币安 U 本位这只合约的 K 线暂时没拿到。</p>
-      <p class="pb80-ratios">止损 1.8% · 80% 仓止盈 +0.6% · 余仓止损不低于开仓价，峰值回撤 1.2%</p>
+      <p class="pb80-ratios">${PB80_RATIOS}</p>
     </div>`;
   }
   const read = hit.read;
@@ -132,6 +133,7 @@ export function pb80StripHtml(symbol) {
     </div>
     <p class="pb80-why">${esc(read.why)}</p>
     <p class="pb80-ratios">${esc(read.ratios)}</p>
+    <p class="bt-line">${backtestLine('回踩 80')}</p>
     <div class="pb80-chips">${chips(read)}</div>
   </div>`;
 }

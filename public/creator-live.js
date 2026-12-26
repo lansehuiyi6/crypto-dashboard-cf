@@ -9,6 +9,8 @@
  * 明细在 data/creator-study/studied.json。
  */
 
+import { backtestLine } from './backtest.js';
+
 export const STUDY = {
   zxhy: {
     throughId: '_04sPZaxZ2o',
@@ -797,6 +799,47 @@ function esc(s) {
     .replace(/>/g, '&gt;');
 }
 
+/**
+ * 待观察的两种做法，只看已收盘日 K，和上面的结论分开标，不参与 4 小时过滤。
+ * zxhy：跌破前低后反弹到原支撑又收弱，试空。Ronnie：突破后回踩守住，试多。
+ * 只在 BTC ETH BNB SOL XRP DOGE 上回测过，黄金不给。
+ */
+export function observeRead(who, sym, rows, now = Date.now()) {
+  const bars = rows.filter((r) => +r[0] + BAR_MS['1d'] <= now);
+  const i = bars.length - 1;
+  if (sym === 'XAU' || i < 51) return null;
+  const col = (k) => bars.map((r) => +r[k]);
+  const [o, h, l, c] = [col(1), col(2), col(3), col(4)];
+  const up = c[i] > o[i];
+  const pos = (c[i] - l[i]) / (h[i] - l[i] || 1e-9);
+  if (who === 'zxhy') {
+    if (up || pos >= 0.45) return null;
+    for (let b = i - 30; b <= i - 5; b++) {
+      const lv = Math.min(...l.slice(b - 20, b));
+      if (c[b] < lv && c[b - 1] >= lv && Math.max(...c.slice(b, i)) < lv * 1.01 && h[i] >= lv * 0.99 && c[i] < lv) {
+        return {
+          signal: 'short', label: '试空（待观察）',
+          why: `支阻互换：${i - b} 天前跌破 ${fmtPx(lv)}，昨天反弹碰到这里又收弱。`,
+          invalid: `收盘站回 ${fmtPx(lv)} 上方`,
+        };
+      }
+    }
+    return null;
+  }
+  if (!up || pos <= 0.55) return null;
+  for (let b = i - 10; b <= i - 3; b++) {
+    const lv = Math.max(...h.slice(b - 20, b));
+    if (c[b] > lv && c[b - 1] <= lv && Math.min(...c.slice(b, i + 1)) > lv * 0.98 && l[i] <= lv * 1.01 && c[i] > lv) {
+      return {
+        signal: 'long', label: '试多（待观察）',
+        why: `突破回踩：${i - b} 天前突破 ${fmtPx(lv)}，昨天回踩守住并收阳。`,
+        invalid: `收盘跌回 ${fmtPx(lv)} 下方`,
+      };
+    }
+  }
+  return null;
+}
+
 function tagClass(signal) {
   if (signal === 'long') return 'long';
   if (signal === 'short') return 'short';
@@ -804,22 +847,30 @@ function tagClass(signal) {
   return 'watch';
 }
 
-function cardHtml(m, read) {
+function cardHtml(m, read, obs) {
   const cls = read.signal === 'skip' ? '' : ` signal-${read.signal}`;
   return `<div class="cs-card${cls}">
     <div class="cs-card-h">
       <span class="cs-sym">${esc(m.sym)}</span>
       <span class="cs-px">${fmtPx(m.last)}</span>
       <span class="strategy-tag ${tagClass(read.signal)}">${esc(read.label)}</span>
+      ${obs ? `<span class="strategy-tag is-obs ${tagClass(obs.signal)}">${esc(obs.label)}</span>` : ''}
     </div>
     <p class="cs-tf"><b>日线</b> ${esc(read.daily || '')}</p>
     <p class="cs-tf"><b>4小时</b> ${esc(read.h4 || '')}</p>
     <p>${esc(read.why)}</p>
     <p class="cs-levels">触发 ${esc(read.trigger)} · 失效 ${esc(read.invalid)}</p>
+    ${obs ? `<p class="cs-obs"><b>${esc(obs.label)}</b> ${esc(obs.why)}失效 ${esc(obs.invalid)}<small class="bt-line">${backtestLine(obs.signal === 'short' ? '支阻互换' : '突破回踩')}</small></p>` : ''}
   </div>`;
 }
 
 function stripHtml(reads) {
+  const obs = reads.filter((r) => r.obs)
+    .map((r) => `<span class="cs-order is-obs ${r.obs.signal}">${esc(r.m.sym)} ${esc(r.obs.label)}</span>`).join('');
+  return mainStripHtml(reads) + obs;
+}
+
+function mainStripHtml(reads) {
   const orders = reads.filter((r) => r.read.signal === 'long' || r.read.signal === 'short');
   const waits = reads.filter((r) => r.read.signal === 'wait');
   const chips = orders.map((r) => (
@@ -842,7 +893,7 @@ async function fetchKlines(coin, interval) {
   if (!res.ok) throw new Error(`${coin.sym} ${interval} ${res.status}`);
   const rows = await res.json();
   if (!Array.isArray(rows) || rows.length < 60) throw new Error(`${coin.sym} ${interval} K 线不够`);
-  return structureFromKlines(coin.sym, rows, Date.now(), interval);
+  return { m: structureFromKlines(coin.sym, rows, Date.now(), interval), rows };
 }
 
 function paintStudyMeta() {
@@ -870,11 +921,11 @@ export async function loadCreatorStudy() {
   try {
     const settled = await Promise.all(COINS.map(async (coin) => {
       try {
-        const [m, h4] = await Promise.all([
+        const [day, h4] = await Promise.all([
           fetchKlines(coin, '1d'),
-          fetchKlines(coin, '4h').catch(() => null),
+          fetchKlines(coin, '4h').then((x) => x.m).catch(() => null),
         ]);
-        return { ok: true, m, h4 };
+        return { ok: true, m: day.m, rows: day.rows, h4 };
       } catch (err) {
         return { ok: false, sym: coin.sym, err };
       }
@@ -882,12 +933,12 @@ export async function loadCreatorStudy() {
     const good = settled.filter((r) => r.ok);
     const failed = settled.filter((r) => !r.ok);
     const btc = good.map((r) => r.m).find((m) => m.sym === 'BTC');
-    const zxhy = good.map((r) => ({ m: r.m, read: zxhyRead(r.m, { btc, h4: r.h4 }) }));
-    const ronnie = good.map((r) => ({ m: r.m, read: ronnieRead(r.m, { btc, h4: r.h4 }) }));
+    const zxhy = good.map((r) => ({ m: r.m, read: zxhyRead(r.m, { btc, h4: r.h4 }), obs: observeRead('zxhy', r.m.sym, r.rows) }));
+    const ronnie = good.map((r) => ({ m: r.m, read: ronnieRead(r.m, { btc, h4: r.h4 }), obs: observeRead('ronnie', r.m.sym, r.rows) }));
     document.getElementById('csZxhyOrders').innerHTML = stripHtml(zxhy);
     document.getElementById('csRonnieOrders').innerHTML = stripHtml(ronnie);
-    zxhyBox.innerHTML = zxhy.map(({ m, read }) => cardHtml(m, read)).join('');
-    ronnieBox.innerHTML = ronnie.map(({ m, read }) => cardHtml(m, read)).join('');
+    zxhyBox.innerHTML = zxhy.map(({ m, read, obs }) => cardHtml(m, read, obs)).join('');
+    ronnieBox.innerHTML = ronnie.map(({ m, read, obs }) => cardHtml(m, read, obs)).join('');
     if (failed.length) {
       const note = `<p class="cs-levels">${failed.map((f) => esc(f.sym)).join('、')} 这次没拿到日 K。</p>`;
       zxhyBox.insertAdjacentHTML('beforeend', note);

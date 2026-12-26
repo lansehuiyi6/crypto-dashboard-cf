@@ -22,8 +22,9 @@ import {
 import { SCALP_SYMBOLS, evaluateScalp } from './scalp-core.js';
 import { initOverview, updateOverview, ago, isScanOld } from './overview.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
-import { backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
+import { backtestLine, backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
+import { loadPb80Record } from './pb80-record.js';
 
 paintBacktestTags();
 import { loadHlSmartMoney } from './hl-live.js';
@@ -2022,6 +2023,7 @@ function renderQualPanel(data, coin) {
       ${macdBarsHtml(data && data['1w'] && data['1w'][coin] && (data['1w'][coin].histSpark || (data['1w'][coin].weeklyMacd && data['1w'][coin].weeklyMacd.histSpark)))}
       <span class="ema-qual-votes">${forecast.votes || ''}</span>
     </div>
+    <div class="bt-line">${backtestLine('开仓资格')}</div>
     ${forecast.meta ? `<div class="ema-qual-meta">${forecast.meta}</div>` : ''}
     <div class="ema-qual-list">${rows}</div>
     <div class="ema-qual-pred">
@@ -2708,6 +2710,7 @@ function renderScalpAdvice(view) {
       <div class="ema-muted">${a.order || '现在不挂单'}</div>`;
   return `<div class="scalp-advice">
     <div class="scalp-advice-kicker">开单建议 ${backtestTag('超短线')}</div>
+    <div class="bt-line">${backtestLine('超短线')}</div>
     <div class="scalp-advice-title"><span class="strategy-tag ${a.cls || 'watch'}">${a.title || '观望，不开'}</span>${a.style ? `<span class="ema-muted">${a.style}</span>` : ''}</div>
     ${rows}
     ${a.canOpen && a.why ? `<div class="ema-hint">${a.why}</div>` : ''}
@@ -4024,6 +4027,8 @@ initValuescan({
 initPicks(extraCoinDeps);
 // 让关注的币先读完，再查候选币；K 线各有保鲜期，每分钟跑一次只会重拉短周期
 setTimeout(() => pageJob('home', 60000, loadPicks), 6000);
+// 等异动页其他栏目先读完，避免同时挤币安限频
+setTimeout(() => pageJob('radar', 15 * 60000, loadPb80Record), 12000);
 // 只在对应分页打开时才拉，首页不为它们等
 pageJob('radar', 180000, loadValuescan);
 pageJob('radar', 300000, () => loadOwnSignals());
