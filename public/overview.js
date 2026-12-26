@@ -277,7 +277,10 @@ function paintHead(rows) {
     ['ETH 占比', share(m.ethDominance)],
     ['聪明钱', lp == null ? '--' : lp >= 50 ? `${lp}% 押多` : `${100 - lp}% 押空`],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+}
 
+/** 顶部的扫描时间，每一页都看得到，所以不跟着首页一起画 */
+function paintScanAge() {
   const at = S.hl && (S.hl.fetchedAt || S.hl.asOf);
   const fresh = $('scanAge');
   if (fresh) {
@@ -441,6 +444,7 @@ function paintMoney() {
 
 function paint() {
   timer = null;
+  paintScanAge();
   if (!$('ovTable') || document.body.dataset.page !== 'home') return;
   const rows = Object.entries(S.symbols).map(([coin, symbol]) => readCoin(coin, symbol));
   if (!rows.some((r) => r.coin === S.coin) && rows[0]) S.coin = rows[0].coin;
