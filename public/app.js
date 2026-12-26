@@ -22,7 +22,10 @@ import {
 import { SCALP_SYMBOLS, evaluateScalp } from './scalp-core.js';
 import { initOverview, updateOverview, ago, isScanOld } from './overview.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
+import { backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
+
+paintBacktestTags();
 import { loadHlSmartMoney } from './hl-live.js';
 import { initRadar, loadRadar } from './radar-live.js';
 import { initPicks, loadPicks, paintPicks } from './picks.js';
@@ -832,7 +835,7 @@ function shouldEmitAlert(prev, next) {
               ? '开仓'
               : '';
   return {
-    title: `${next.coin} ${next.tf} · ${notifyKindTitle(next.kind)}${edgeTxt ? ' ' + edgeTxt : ''}`,
+    title: `${next.coin} ${next.tf} · ${notifyKindTitle(next.kind)}${edgeTxt ? ' ' + edgeTxt : ''}（${backtestOf(notifyKindTitle(next.kind)).text}）`,
     body: `${next.label}${next.reason ? ' — ' + next.reason : ''}`,
     tag: `${next.coin}-${next.tf}-${next.kind}`,
     fingerprint: `${next.coin}|${next.tf}|${next.kind}|${next.label}|${next.edge || ''}`,
@@ -2014,6 +2017,7 @@ function renderQualPanel(data, coin) {
   return `<div class="ema-qual" aria-label="开仓资格">
     <div class="ema-qual-head">
       <span class="ema-qual-kicker">开仓资格</span>
+      ${backtestTag('开仓资格')}
       <span class="strategy-tag ${badgeCls}">${forecast.badge}</span>
       ${macdBarsHtml(data && data['1w'] && data['1w'][coin] && (data['1w'][coin].histSpark || (data['1w'][coin].weeklyMacd && data['1w'][coin].weeklyMacd.histSpark)))}
       <span class="ema-qual-votes">${forecast.votes || ''}</span>
@@ -2703,7 +2707,7 @@ function renderScalpAdvice(view) {
     : `<div class="scalp-advice-wait">${a.waitFor || a.why || '先不开。'}</div>
       <div class="ema-muted">${a.order || '现在不挂单'}</div>`;
   return `<div class="scalp-advice">
-    <div class="scalp-advice-kicker">开单建议</div>
+    <div class="scalp-advice-kicker">开单建议 ${backtestTag('超短线')}</div>
     <div class="scalp-advice-title"><span class="strategy-tag ${a.cls || 'watch'}">${a.title || '观望，不开'}</span>${a.style ? `<span class="ema-muted">${a.style}</span>` : ''}</div>
     ${rows}
     ${a.canOpen && a.why ? `<div class="ema-hint">${a.why}</div>` : ''}

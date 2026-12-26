@@ -4107,3 +4107,8 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* 回测标注：只说明历史结果，不改信号 */
+.bt-tag { display: inline-block; padding: 0 6px; border: 1px solid #333c47; border-radius: 6px; font-size: 12px; font-weight: 400; line-height: 1.6; white-space: nowrap; color: var(--text-secondary); }
+.bt-tag.is-loss, .bt-tag.is-flat { color: var(--amber); border-color: currentColor; }
+.ov-row-head span .bt-tag { display: block; width: fit-content; padding: 0; border: 0; line-height: 1.3; }

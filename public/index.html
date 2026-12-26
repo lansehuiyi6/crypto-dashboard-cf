@@ -66,7 +66,7 @@
       </section>
 
       <section class="ov-block">
-        <div class="ov-h"><h2>各策略怎么看</h2><span>实底：已成立。描边：有倾向，还在等条件。4h、1d 是大周期背景。点一行看依据。</span></div>
+        <div class="ov-h"><h2>各策略怎么看</h2><span>实底：已成立。描边：有倾向，还在等条件。4h、1d 是大周期背景。点一行看依据。「回测亏损 / 打平」是扣手续费后的历史结果，「未回测」是还没验证过。</span></div>
         <div class="ov-table" id="ovTable" role="table" aria-label="各策略对照"></div>
       </section>
 
@@ -129,6 +129,7 @@
       <div class="section-kicker">独立栏 · 不写进开仓资格</div>
       <div class="ema-board-title-row">
         <h2>回踩 80 · 币安 U 本位</h2>
+        <span data-bt="回踩 80"></span>
         <span class="ema-badge" id="pb80Badge">成交额前 24</span>
       </div>
       <p class="ema-board-lead">1 小时定方向，15 分钟回踩 EMA21 才进。成交额靠前的 24 个合约里，哪些能试、哪些还在等。</p>
@@ -250,6 +251,7 @@
       <div class="ema-board-header">
         <div class="ema-board-title-row">
           <h2>超短线方向单</h2>
+          <span data-bt="超短线"></span>
           <span class="ema-badge">15m 定方向 · 1m 进出 · 价/OI/费率</span>
         </div>
         <p class="ema-board-lead">先看「开单建议」：可试多、可试空，还是现在不开。上面三行是 1h 价/OI/费率和 15m 方向，用来解释为什么开或等。清算带是 1m 长针近似，不是热力图。每次只给一种打法。</p>
@@ -273,6 +275,7 @@
       <div class="ema-board-header">
         <div class="ema-board-title-row">
           <h2>短线策略看板</h2>
+          <span data-bt="共振"></span>
           <span class="ema-badge">1m/5m 触发确认 · 15m/1h 结构 · 4h/1d/1w 背景</span>
           <div class="ema-notify" id="emaNotify">
             <button type="button" class="ema-notify-btn" id="emaNotifyToggle">浏览器通知</button>
@@ -293,6 +296,7 @@
         </div>
         <div class="ema-advice-bar" id="emaAdviceBar">
           <label class="ema-advice-label" for="emaAdviceSymbol">超短线分析</label>
+          <span data-bt="开仓资格"></span>
           <input type="text" id="emaAdviceSymbol" class="ema-advice-input" placeholder="如 btcusdt" autocomplete="off" spellcheck="false" maxlength="20">
           <button type="button" class="ema-advice-btn" id="emaAdviceBtn">分析</button>
           <span class="ema-advice-hint">走 /api/trade-advice · 1m 触发 / 5m 确认 / 15m 结构</span>
@@ -395,6 +399,7 @@
       <div class="creator-study-kicker">独立栏 · 不写进短线策略、操作信号、反转和自有引擎的结果</div>
       <div class="ema-board-title-row">
         <h2>博主读盘模拟</h2>
+        <span data-bt="博主读盘"></span>
         <span class="ema-badge" id="csLiveBadge">打开页面就会重算</span>
       </div>
       <p class="ema-board-lead">按两位标题里的习惯现算。每张卡先写日线结构，再写 4 小时反应，最后才是开单。打开页面、点右上角「刷新」，以及停在这一页时每分钟，都会出一版新的。「试多」「试空」才是开单；「等收盘」是条件还没齐，也包括日线和 4 小时不一致；「不开」是今天没有单。这不是他们的原话，也不写进策略结果。</p>

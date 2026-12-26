@@ -2,6 +2,7 @@
  * 首页总览：把各策略已经算好的结果并排放在一张表里。
  * 只读别处的结果，不产生新信号，不改共振 / 开仓资格 / 通知。
  */
+import { backtestOf, backtestTag } from './backtest.js';
 import { evaluateTfForecast } from './ema-core.js';
 import { getPb80Read } from './pb80-live.js';
 import { TYPES } from './radar-core.js';
@@ -188,7 +189,7 @@ function priceOf(coin) {
 
 /** 一句话说还差什么 */
 export function missText(r) {
-  if (r.opens.length) return r.opens.map((o) => `${o.name} ${o.act}${o.text ? `，${o.text}` : ''}`).join('；');
+  if (r.opens.length) return r.opens.map((o) => `${o.name}（${backtestOf(o.name).text}）${o.act}${o.text ? `，${o.text}` : ''}`).join('；');
   if (r.pending.length) return r.pending.length > 3 ? `${r.pending.length} 项还没读到` : `${r.pending.join('、')} 还没读到`;
   const wait = r.v && r.v.advice && r.v.advice.waitFor;
   const level = wait && /1m (收回至|回踩 VWAP|反抽 VWAP|回 VWAP) ([\d,.]+)/.exec(wait);
@@ -258,7 +259,7 @@ function paintHead(rows) {
     const against = o.dir === 'long' ? o.r.nS : o.r.nL;
     return `<li><a href="#coin/${encodeURIComponent(o.r.coin)}"><strong>${esc(o.r.coin)}</strong>
       <span class="ov-chip is-${o.dir}${isCounter(o, o.r) ? '' : ' is-on'}">${esc(o.act)}</span>
-      <span class="ov-o-info">${esc([o.name, o.text].filter(Boolean).join(' · '))}</span>
+      <span class="ov-o-info">${esc(o.name)} ${backtestTag(o.name)}${o.text ? ` ${esc(o.text)}` : ''}</span>
       <small>${against ? `${against} 项反向，仓位要轻` : isCounter(o, o.r) ? '大周期反向，仓位要轻' : '没有反向'}</small></a></li>`;
   }).join('');
   if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html; }
@@ -316,7 +317,7 @@ function paintUsdtD() {
 }
 
 function paintTable(rows) {
-  const head = `<div class="ov-row ov-row-head" role="row"><span role="columnheader">币种</span>${COLS.map(([, n]) => `<span role="columnheader">${n}</span>`).join('')}<span role="columnheader">合计</span><span role="columnheader">还差什么</span></div>`;
+  const head = `<div class="ov-row ov-row-head" role="row"><span role="columnheader">币种</span>${COLS.map(([, n]) => `<span role="columnheader">${n}${backtestTag(n)}</span>`).join('')}<span role="columnheader">合计</span><span role="columnheader">还差什么</span></div>`;
   $('ovTable').innerHTML = head + rows.map((r) => {
     const [sum, cls] = sumOf(r);
     const on = r.coin === S.coin;
@@ -356,7 +357,7 @@ function paintDetail(rows) {
     const d = tfDir(r.f, k);
     return `<div class="ov-tf${d.dir ? ` is-${d.dir}` : ''}"><span>${n}</span><strong>${esc(d.text)}</strong></div>`;
   }).join('')}</div>
-    <ul class="ov-why">${lines.map(([n, c, t]) => `<li><strong>${n}</strong>${chip(c)}<span>${esc(t || '')}</span></li>`).join('')}</ul>
+    <ul class="ov-why">${lines.map(([n, c, t]) => `<li><strong>${n}</strong>${chip(c)}<span>${backtestTag(n)} ${esc(t || '')}</span></li>`).join('')}</ul>
     ${r.f && r.f.meta ? `<p class="ov-meta">${esc(r.f.meta)}</p>` : ''}`;
 }
 

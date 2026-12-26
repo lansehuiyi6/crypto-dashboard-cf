@@ -3,6 +3,7 @@
  * 成交额前 24 个有合约的币放在独立栏；关注列表里的币共用同一份缓存。
  */
 
+import { backtestTag } from './backtest.js';
 import {
   D1,
   H1,
@@ -103,7 +104,7 @@ export function pb80StripHtml(symbol) {
   if (!hit) {
     return `<div class="pb80-strip" aria-label="回踩 80">
       <div class="pb80-strip-head">
-        <span class="pb80-kicker">回踩 80</span>
+        <span class="pb80-kicker">回踩 80</span>${backtestTag('回踩 80')}
         <span class="strategy-tag watch">读取中</span>
         <span class="pb80-focus">1 小时定方向 · 15 分钟回踩才进</span>
       </div>
@@ -113,7 +114,7 @@ export function pb80StripHtml(symbol) {
   if (hit.err || !hit.read) {
     return `<div class="pb80-strip" aria-label="回踩 80">
       <div class="pb80-strip-head">
-        <span class="pb80-kicker">回踩 80</span>
+        <span class="pb80-kicker">回踩 80</span>${backtestTag('回踩 80')}
         <span class="strategy-tag watch">无合约</span>
         <span class="pb80-focus">1 小时定方向 · 15 分钟回踩才进</span>
       </div>
@@ -124,7 +125,7 @@ export function pb80StripHtml(symbol) {
   const read = hit.read;
   return `<div class="pb80-strip is-${esc(read.state)}" aria-label="回踩 80">
     <div class="pb80-strip-head">
-      <span class="pb80-kicker">回踩 80</span>
+      <span class="pb80-kicker">回踩 80</span>${backtestTag('回踩 80')}
       <span class="strategy-tag ${tagClass(read)}">${esc(read.label)}</span>
       <span class="pb80-focus">1 小时定方向 · 15 分钟回踩才进</span>
       <span class="pb80-meter">${esc(meter(read))}</span>

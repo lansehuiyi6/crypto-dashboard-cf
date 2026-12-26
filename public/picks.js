@@ -6,6 +6,7 @@
 import {
   chip, esc, isCounter, missText, overviewState, pct, px, readCoin, tone, updateOverview,
 } from './overview.js';
+import { backtestOf } from './backtest.js';
 import { getPb80Entries } from './pb80-live.js';
 import { GROUPS, valuescanRows } from './valuescan-live.js';
 
@@ -110,7 +111,7 @@ function rowHtml(r, near) {
   const c = near
     ? { dir: r.dir, on: false, text: r.dir === 'long' ? '等多' : '等空' }
     : { dir: r.dir, on: true, text: r.trend[0].act };
-  const info = near ? `还差：${missText(r)}` : r.trend.map((o) => [o.name, o.text].filter(Boolean).join(' · ')).join('；');
+  const info = near ? `还差：${missText(r)}` : r.trend.map((o) => [`${o.name}（${backtestOf(o.name).text}）`, o.text].filter(Boolean).join(' · ')).join('；');
   return `<li>
     <div class="pk-coin"><strong>${esc(r.coin)}</strong><small>${px(r.price.usd)} <span class="${tone(r.price.chg)}">${pct(r.price.chg)}</span></small></div>
     ${chip(c)}
