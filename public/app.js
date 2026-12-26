@@ -30,6 +30,7 @@ import { loadPb80Record } from './pb80-record.js';
 paintBacktestTags();
 import { loadHlSmartMoney } from './hl-live.js';
 import { initRadar, loadRadar } from './radar-live.js';
+import { loadTokenNotice } from './token-notice.js';
 import { initPicks, loadPicks, paintPicks } from './picks.js';
 import { initValuescan, loadValuescan, paintValuescan } from './valuescan-live.js';
 
@@ -4019,6 +4020,8 @@ document.getElementById('refreshBtn').addEventListener('click', () => {
   loadRadar(true).catch(() => {});
 });
 
+loadTokenNotice();
+setInterval(loadTokenNotice, 30 * 60000);
 initEmaNotifyUi();
 initTempPairUi();
 initTradeAdviceUi();

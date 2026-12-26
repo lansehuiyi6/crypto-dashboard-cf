@@ -55,7 +55,7 @@ npx wrangler secret put GITHUB_DISPATCH_TOKEN
 npm run deploy
 ```
 
-token 到期后扫描会退回每 6 小时一次的备用定时，页面会标「可能过期」，换新 token 即可。
+到期前 14 天，页面顶部会提醒换新的，到期日由 GitHub 的响应自动带回，不用手填。到期后扫描会退回每 6 小时一次的备用定时，换新 token 即可。
 
 一次扫描约 6 分钟，每小时一次每月约 4400 分钟：公开仓库的标准 Runner 免费，私有仓库会超过免费分钟数。不要调到 30 分钟以内，Cloudflare 免费档每天只能写 10 万行，一次扫描约写 2050 行。
 

@@ -4147,3 +4147,5 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
   .ov-st-c em { display: block; margin: 0 0 3px; font-size: 12px; font-style: normal; color: var(--text-secondary); }
   .ov-st-none { grid-column: 1; }
 }
+
+.token-notice { margin: 0 0 14px; padding: 10px 16px; border: 1px solid var(--amber); border-radius: var(--radius); font-size: 14px; line-height: 1.6; color: var(--amber); overflow-wrap: anywhere; }

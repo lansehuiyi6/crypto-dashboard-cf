@@ -1,5 +1,5 @@
 import { SignalStore, getStore } from './store.js';
-import { dispatchScan } from './dispatch-scan.js';
+import { dispatchAndRecord } from './dispatch-scan.js';
 import { assembleMarketSignals } from './market-signals.js';
 import { fetchBinancePrices, fetchGlobalOverview, inverseHint } from './live-market.js';
 import { fetchStrategyBoard, fetchUsdtDStrategies, normalizeBoard, boardHasRows, mergeBoards, analyzeOneSymbol } from './ema-strategy.js';
@@ -166,6 +166,7 @@ async function handleApi(request, env, ctx) {
     });
   }
 
+  if (pathname === '/api/scan-status') return getStore(env).fetch('https://do/scan-status');
   if (pathname === '/api/valuescan/board') return valuescanBoard(ctx);
   if (pathname === '/api/valuescan/long') {
     const snap = await readSnapshot(env);
@@ -393,6 +394,9 @@ export default {
 
   // Worker 不自己扫（免费档 CPU 和子请求不够），只负责准时叫醒 GitHub Actions
   async scheduled(event, env) {
-    await dispatchScan(env);
+    await dispatchAndRecord(env, (row) => getStore(env).fetch('https://do/scan-status', {
+      method: 'POST',
+      body: JSON.stringify(row),
+    }));
   },
 };

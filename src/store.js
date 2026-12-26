@@ -280,6 +280,14 @@ export class SignalStore {
     if (path === '/tick') return this.handleTick();
     if (path === '/snapshot') return this.handleSnapshot();
     if (path === '/ingest') return this.handleIngest(request);
+    if (path === '/scan-status') {
+      const old = this.getValue('scan_status');
+      if (request.method !== 'POST') return json(old || {});
+      const row = await request.json();
+      // 失败的响应里没有到期时间，沿用上次的
+      this.putValue('scan_status', row.ok ? row : { ...row, expiresAt: old?.expiresAt ?? null });
+      return json({ ok: true });
+    }
     return json({ error: 'not found' }, 404);
   }
 
