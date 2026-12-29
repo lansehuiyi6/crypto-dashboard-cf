@@ -13,6 +13,7 @@
  */
 
 export const BAR_MS = 15 * 60 * 1000;
+export const KLINES = 700;      // 反转和 AI 模拟要看到拿满 24 小时的单，499 根不够
 export const W = 4;            // 1 小时
 export const BASE = 192;       // 基线 2 天
 export const EPISODE = 32;     // 同币同类 8 小时内算同一段异动
@@ -195,7 +196,7 @@ function planOf(ep, bars) {
   const last = bars.length - 1;
   const entry = bars[i + 1] ? bars[i + 1].o : ep.price;
   const stop = entry * (1 - side * PLAN_STOP * ep.sigma);
-  const p = { entry, stop, state: 'open', until: ep.t + PLAN_HOLD * BAR_MS, exit: null };
+  const p = { entry, stop, state: 'open', until: ep.t + PLAN_HOLD * BAR_MS, exit: null, exitAt: null };
   for (let j = i + 1; j <= Math.min(i + PLAN_HOLD, last) && p.state === 'open'; j++) {
     const b = bars[j];
     if (side > 0 ? b.l <= stop : b.h >= stop) {
@@ -205,6 +206,7 @@ function planOf(ep, bars) {
       p.state = 'time';
       p.exit = b.c;
     }
+    if (p.state !== 'open') p.exitAt = b.t + BAR_MS;
   }
   p.move = side * ((p.exit ?? bars[last].c) / entry - 1);
   return p;

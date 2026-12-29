@@ -4100,6 +4100,7 @@ async function loadStudyForCards() {
 setTimeout(() => { pageJob('home', 5 * 60000, loadStudyForCards); pageJob('coin', 5 * 60000, loadStudyForCards); }, 3000);
 // 等异动页其他栏目先读完，避免同时挤币安限频
 setTimeout(() => pageJob('radar', 15 * 60000, loadPb80Record), 12000);
+setTimeout(() => pageJob('home', 15 * 60000, loadPb80Record), 45000);
 // 只在对应分页打开时才拉，首页不为它们等
 pageJob('radar', 180000, loadValuescan);
 pageJob('engine', 300000, () => loadOwnSignals());

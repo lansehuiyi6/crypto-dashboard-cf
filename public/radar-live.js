@@ -3,10 +3,11 @@
  * 独立栏：不写进共振 / 开仓资格 / 通知。
  */
 import {
-  BAR_MS, TYPES, adviceOf, episodes, features, freshRecord, normalMove, parseBars, trackRecord,
+  BAR_MS, KLINES, TYPES, adviceOf, episodes, features, freshRecord, normalMove, parseBars, trackRecord,
 } from './radar-core.js';
 import { pageJob } from './pages.js';
 import { backtestLine, backtestTag } from './backtest.js';
+import { doneRow, doneSum, endedToday, setDone } from './done.js';
 import { stripHtml, watchStrips } from './tf-strip.js';
 import { updateOverview } from './overview.js';
 import { initReversal, updateReversal } from './reversal-live.js';
@@ -16,7 +17,7 @@ import { GROUPS, valuescanRows } from './valuescan-live.js';
 const FAPI = 'https://fapi.binance.com';
 const TOP_N = 80;
 const MIN_QUOTE_VOL = 10e6;
-const LIMIT = 499;              // K 线 499 根以内权重最低
+const LIMIT = 499;              // 持仓量最多给 500 条，雷达只用这一段
 const SETTLE_MS = 75 * 1000;    // 收盘后等 OI 快照落库
 const SHOW_MS = 24 * 3600 * 1000;
 const FUNDING_HOT = 0.0005;     // 单期 0.05%
@@ -98,11 +99,12 @@ async function loadUniverse() {
 
 async function readSymbol(symbol) {
   const [raw, oi] = await Promise.all([
-    getJson(`/fapi/v1/klines?symbol=${symbol}&interval=15m&limit=${LIMIT}`),
+    getJson(`/fapi/v1/klines?symbol=${symbol}&interval=15m&limit=${KLINES}`),
     getJson(`/futures/data/openInterestHist?symbol=${symbol}&period=15m&limit=${LIMIT}`),
   ]);
-  const bars = parseBars(raw);
-  return { bars, feats: features(bars, oi) };
+  const long = parseBars(raw);
+  const bars = long.slice(1 - LIMIT);
+  return { long, bars, feats: features(bars, oi) };
 }
 
 function flags(ep) {
@@ -118,6 +120,9 @@ function flags(ep) {
 }
 
 const isOpen = (ep) => ep.plan?.state === 'open';
+const isDone = (ep) => Boolean(ep.plan && ep.plan.state !== 'open');
+const PLAN_END = { stop: '止损', time: '满 12 小时' };
+const asDone = (e) => ({ symbol: e.symbol, side: e.side, at: e.t, ...e.plan, end: PLAN_END[e.plan.state] });
 const planName = (ep) => (ep.side > 0 ? '异动试多' : '异动试空');
 
 function adviceHtml(ep) {
@@ -190,20 +195,29 @@ function paint() {
   const recent = state.eps.filter((e) => Date.now() - e.lastT < SHOW_MS && (!state.strong || e.strong || e.plan));
   // 有单子的不管强弱都列；试多 / 试空只数还没结束的
   const match = (e, k) => k === 'all' || (k === 'go_long' ? isOpen(e) && e.side > 0 : k === 'go_short' ? isOpen(e) && e.side < 0 : e.type === k);
-  const count = (k) => recent.filter((e) => match(e, k)).length;
+  // 结束的单单独一块，不再混在「已过」里
+  const ended = endedToday(state.eps.filter(isDone).map(asDone));
+  setDone('radar', ended);
+  const kept = new Set(ended.map((t) => `${t.symbol}${t.side}${t.at}`));
+  const endedEps = state.eps.filter((e) => isDone(e) && kept.has(`${e.symbol}${e.side}${e.t}`));
+  const pool = [...new Set([...recent, ...endedEps])];
+  const count = (k) => pool.filter((e) => match(e, k)).length;
   $('radarTabs').innerHTML = [['all', '全部'], ['go_long', '试多'], ['go_short', '试空'], ...Object.entries(TYPES).map(([k, v]) => [k, v.label])]
     .map(([k, label]) => `<button type="button" class="tab-btn${state.filter === k ? ' active' : ''}" data-radar="${k}">${label} ${count(k)}</button>`)
     .join('') + `<button type="button" class="tab-btn${state.strong ? ' active' : ''}" data-radar-strong title="有试多 / 试空的始终显示">只看强</button>`;
   const shown = recent
     .filter((e) => match(e, state.filter))
     .sort((a, b) => adviceOf(b).go - adviceOf(a).go || isOpen(b) - isOpen(a) || b.active - a.active || b.fresh - a.fresh || b.t - a.t);
-  const act = shown.filter((e) => e.active || isOpen(e));
-  const old = shown.filter((e) => !e.active && !isOpen(e));
+  const act = shown.filter((e) => !isDone(e) && (e.active || isOpen(e)));
+  const old = shown.filter((e) => !isDone(e) && !e.active && !isOpen(e));
+  const done = endedToday(endedEps.filter((e) => match(e, state.filter) || state.filter === (e.side > 0 ? 'go_long' : 'go_short')).map(asDone));
   list.innerHTML = `
     <div class="panel"><div class="panel-header"><h2>进行中</h2><span class="panel-count">${act.length}</span></div>
       <div class="panel-body">${act.map(rowHtml).join('') || `<div class="empty">${state.filter.startsWith('go_') ? '现在没有符合的币' : '最近 4 小时没有触发'}</div>`}</div></div>
     <div class="panel"><div class="panel-header"><h2>24 小时内已过</h2><span class="panel-count">${old.length}</span></div>
-      <div class="panel-body">${old.map(rowHtml).join('') || '<div class="empty">没有</div>'}</div></div>`;
+      <div class="panel-body">${old.map(rowHtml).join('') || '<div class="empty">没有</div>'}</div></div>
+    <div class="panel done-panel"><div class="panel-header"><h2>试多 / 试空，24 小时内已结束</h2><span class="panel-count">${done.length}</span></div>
+      <div class="panel-body">${doneSum(done)}<div class="done-grid">${done.map(doneRow).join('') || '<div class="empty">没有</div>'}</div></div></div>`;
   $('radarStats').textContent = `试多：${backtestLine('异动试多')}。试空：${backtestLine('异动试空')}。`;
   watchStrips('radarList');
   $('radarBoth').innerHTML = overlapHtml();
@@ -232,11 +246,11 @@ export async function loadRadar(force = false) {
     let limited = false;
     const one = async (symbol) => {
       try {
-        const { bars, feats } = await readSymbol(symbol);
+        const { long, bars, feats } = await readSymbol(symbol);
         if (symbol === 'BTCUSDT') btcFeat = new Map(feats.map((x) => [x.t, x]));
         if (feats.length && feats.every((x) => x.oz == null)) noOi += 1;
         normals[symbol] = normalMove(bars);
-        byCoin.set(symbol, bars);
+        byCoin.set(symbol, long);
         eps.push(...episodes(symbol, bars, feats, btcFeat));
       } catch (e) {
         failed += 1;

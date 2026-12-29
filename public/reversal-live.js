@@ -2,9 +2,9 @@
 import { ago, esc, pct, px, tone } from './overview.js';
 import { pageJob } from './pages.js';
 import { stripHtml, watchStrips } from './tf-strip.js';
+import { doneRow, doneSum, endedToday, setDone } from './done.js';
 import { scanHourly, scanReversal } from './reversal-core.js';
 
-const DAY = 24 * 3600 * 1000;
 const NEW_MS = { m15: 30 * 60 * 1000, h1: 90 * 60 * 1000 };
 const state = { m15: [], h1: [], watch: [], board: [], scanned: new Set(), side: 'all', ready: false };
 const $ = (id) => document.getElementById(id);
@@ -32,8 +32,6 @@ const row15 = (t) => openRow(t, 'm15', [
 const row1h = (t) => openRow(t, 'h1', [
   `${esc(ago(t.at))}触发 · 进场 ${px(t.entry)} · 止损 ${px(t.stop)}`,
   `触发前 48 小时 ${pct(t.before * 100, 1)} · 约 ${Math.max(0, Math.ceil((t.until - Date.now()) / 3600e3))} 小时后到期平掉`]);
-const doneRow = (t) => `<article class="radar-row"><div class="radar-row-h">${link(t.symbol)}${tag(t.side, t.side > 0 ? '做多' : '做空')}<span class="radar-hits">${END[t.state]}</span><span class="radar-now ${tone(t.move)}">${pct(t.move * 100, 1)}</span></div>
-    <p class="radar-when">${esc(ago(t.at))}触发 · ${px(t.entry)} → ${px(t.exit)}</p></article>`;
 const watchRow = (w) => `<article class="radar-row"><div class="radar-row-h">${link(w.symbol)}${tag(w.side, w.side > 0 ? '等做多' : '等做空')}</div>
     ${stripHtml(w.symbol)}
     <p class="radar-when">${w.side > 0 ? '空头' : '多头'}排列约 ${hours(w.ride)} 小时，EMA5 快碰到 EMA21，现价 ${px(w.price)}。还没触发</p></article>`;
@@ -41,27 +39,21 @@ const boardRow = (b) => `<article class="radar-row"><div class="radar-row-h"><st
     ${stripHtml(`${b.symbol}USDT`)}
     <p class="radar-when">约 ${b.agoH} 小时内触发 · 现价 ${px(b.price)}</p></article>`;
 
-const panel = (name, list, row, none) => `<div class="panel"><div class="panel-header"><h2>${name}</h2><span class="panel-count">${list.length}</span></div>
-    <div class="panel-body">${list.map(row).join('') || `<div class="empty">${none}</div>`}</div></div>`;
-function doneTitle(name, list) {
-  if (!list.length) return name;
-  const win = list.filter((t) => t.move > 0).length;
-  return `${name} · 赚 ${win} / 亏 ${list.length - win}`;
-}
-
+const panel = (name, list, row, none, lead = '') => `<div class="panel"><div class="panel-header"><h2>${name}</h2><span class="panel-count">${list.length}</span></div>
+    <div class="panel-body">${lead}${list.map(row).join('') || `<div class="empty">${none}</div>`}</div></div>`;
 function paint() {
   if (!$('emaRevBody') || !state.ready) return;
   const newest = (a, b) => b.at - a.at;
   const open = (k) => state[k].filter((t) => isOpen(t) && ok(t)).sort(newest);
-  const done = (k) => state[k].filter((t) => !isOpen(t) && Date.now() - t.at < DAY && ok(t)).sort(newest);
+  const done = (k) => endedToday(state[k].map((t) => ({ ...t, end: END[t.state] }))).filter(ok);
   const watch = state.watch.filter(ok).sort((a, b) => a.gap - b.gap);
   const board = state.board.filter((b) => ok(b) && !state.scanned.has(b.symbol));
   $('revTabs').innerHTML = [['all', '全部'], ['long', '只看做多'], ['short', '只看做空']]
     .map(([k, n]) => `<button type="button" class="tab-btn${state.side === k ? ' active' : ''}" data-rev-side="${k}">${n}</button>`).join('');
   const d15 = done('m15');
   const d1 = done('h1');
-  $('emaRevBody').innerHTML = `<div class="rev-grid">${panel('符合条件，持有中', open('m15'), row15, '现在没有符合的币')}${panel('快要触发', watch, watchRow, '没有接近的币')}${panel(doneTitle('24 小时内已结束', d15), d15, doneRow, '没有')}</div>`;
-  $('hourRevBody').innerHTML = `<div class="rev-grid">${panel('符合条件，持有中', open('h1'), row1h, '现在没有符合的币')}${panel('其他大市值币', board, boardRow, '没有')}${panel(doneTitle('近一天已结束', d1), d1, doneRow, '没有')}</div>`;
+  $('emaRevBody').innerHTML = `<div class="rev-grid">${panel('符合条件，持有中', open('m15'), row15, '现在没有符合的币')}${panel('快要触发', watch, watchRow, '没有接近的币')}${panel('24 小时内已结束', d15, doneRow, '没有', doneSum(d15))}</div>`;
+  $('hourRevBody').innerHTML = `<div class="rev-grid">${panel('符合条件，持有中', open('h1'), row1h, '现在没有符合的币')}${panel('其他大市值币', board, boardRow, '没有')}${panel('24 小时内已结束', d1, doneRow, '没有', doneSum(d1))}</div>`;
   watchStrips('emaRevBody');
   watchStrips('hourRevBody');
 }
@@ -74,6 +66,8 @@ export function updateReversal(byCoin) {
   state.h1 = [...byCoin].flatMap(([s, bars]) => scanHourly(s, bars));
   state.scanned = new Set([...byCoin.keys()].map((s) => coinOf(s).replace(/^1000+/, '')));
   state.ready = true;
+  setDone('m15', endedToday(state.m15));
+  setDone('h1', endedToday(state.h1));
   for (const id of ['emaRevBadge', 'hourRevBadge']) if ($(id)) $(id).textContent = `${byCoin.size} 个合约`;
   paint();
 }

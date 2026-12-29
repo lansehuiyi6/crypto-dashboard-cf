@@ -129,6 +129,7 @@ export function scanHourly(symbol, bars) {
           t.state = 'time';
           t.exit = x.c;
         }
+        if (t.state !== 'open') t.exitAt = x.t + HOUR;
       }
       t.move = side * ((t.state === 'open' ? bars.at(-1).c : t.exit) / entry - 1);
       trades.push(t);

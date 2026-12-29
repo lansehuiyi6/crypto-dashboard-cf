@@ -349,7 +349,9 @@ export function simulatePair(pack, { fromTime = -Infinity } = {}) {
         if (!cur[key].done) cur[key].done = stepPosition(cur[key], m, i, Infinity, rules);
       }
       if (cur.old.done && cur.wide.done) {
+        const ends = (d) => ({ exitAt: m.openTime[d.exitIdx] + M15, exit: d.exitPx, why: d.reason });
         trades.push({
+          ends: { old: ends(cur.old.done), wide: ends(cur.wide.done) },
           t: m.openTime[cur.entryIdx], side: cur.side, entry: cur.old.entry, old: cur.old.done.pnl, wide: cur.wide.done.pnl,
         });
         cur = null;

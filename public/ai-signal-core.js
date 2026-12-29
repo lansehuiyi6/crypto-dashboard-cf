@@ -123,6 +123,7 @@ export function trackSignals(symbol, bars, feats = signalFeatures(bars)) {
     if (now <= STOP) {
       cur.events.push({ ...base, kind: 'end', why: '比开始时低了 5%' });
       cur.end = t;
+      cur.exit = b.c;
       cur = null;
       continue;
     }
@@ -142,6 +143,7 @@ export function trackSignals(symbol, bars, feats = signalFeatures(bars)) {
     if (idle >= END) {
       cur.events.push({ ...base, kind: 'end', why: '约 8 小时没有新动静' });
       cur.end = t;
+      cur.exit = b.c;
       cur = null;
     } else if (idle >= WEAK * (cur.weak + 1)) {
       cur.weak += 1;
