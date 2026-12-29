@@ -32,6 +32,9 @@ export function doneSum(list) {
   return `<p class="done-sum">赚 ${s.win} · 亏 ${s.loss} · 扣费后平均 <span class="${tone(s.avg)}">${pct(s.avg * 100)}</span>${restText(s)}<small>下面每笔按币价算，没算杠杆和手续费</small></p>`;
 }
 
+/** 持有中的单：持有价就是模拟进场价，现价由盈亏反推，和右上角的百分比一定对得上 */
+export const holdLine = (t) => `<p class="hold-line">持有价 <strong>${px(t.entry)}</strong> → 现价 <strong>${px(t.entry * (1 + t.side * t.move))}</strong></p>`;
+
 export const doneRow = (t) => `<article class="radar-row"><div class="radar-row-h"><a class="radar-sym" href="https://www.binance.com/zh-CN/futures/${esc(t.symbol)}" target="_blank" rel="noopener">${esc(coinOf(t.symbol))}</a><span class="strategy-tag ${t.side > 0 ? 'long' : 'short'}">${t.side > 0 ? '做多' : '做空'}</span><span class="radar-hits">${esc(t.end)}</span><span class="radar-now ${tone(t.move)}">${pct(t.move * 100, 1)}</span></div>
     <p class="radar-when">${esc(ago(t.at))}触发，${esc(ago(t.exitAt))}结束 · ${px(t.entry)} → ${px(t.exit)}</p></article>`;
 

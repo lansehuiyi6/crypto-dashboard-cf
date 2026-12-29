@@ -7,7 +7,7 @@ import {
 } from './radar-core.js';
 import { pageJob } from './pages.js';
 import { backtestLine, backtestTag } from './backtest.js';
-import { doneRow, doneSum, endedToday, setDone } from './done.js';
+import { doneRow, doneSum, endedToday, holdLine, setDone } from './done.js';
 import { stripHtml, watchStrips } from './tf-strip.js';
 import { updateOverview } from './overview.js';
 import { initReversal, updateReversal } from './reversal-live.js';
@@ -128,7 +128,7 @@ const planName = (ep) => (ep.side > 0 ? '异动试多' : '异动试空');
 function adviceHtml(ep) {
   const a = adviceOf(ep);
   const p = ep.plan;
-  const line = p ? `<p class="radar-when">进场 ${esc(px(p.entry))} · 止损 ${esc(px(p.stop))} · ${p.state === 'open' ? `最晚 ${esc(clock(p.until))} 平掉` : `出场 ${esc(px(p.exit))}`} · 盈亏 <span class="${tone(p.move)}">${pct(p.move)}</span></p>` : '';
+  const line = p ? `${isOpen(ep) ? holdLine({ ...p, side: ep.side }) : ''}<p class="radar-when">${isOpen(ep) ? '' : `进场 ${esc(px(p.entry))} · `}止损 ${esc(px(p.stop))} · ${p.state === 'open' ? `最晚 ${esc(clock(p.until))} 平掉` : `出场 ${esc(px(p.exit))}`} · 盈亏 <span class="${tone(p.move)}">${pct(p.move)}</span></p>` : '';
   return `<p class="radar-advice"><strong>建议</strong><span class="strategy-tag ${a.dir || 'watch'}">${esc(a.text)}</span>${p ? backtestTag(planName(ep)) : ''}<span>${esc(a.why)}</span></p>${line}`;
 }
 

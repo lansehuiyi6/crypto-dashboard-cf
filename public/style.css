@@ -4229,3 +4229,6 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .done-card strong { color: var(--text-primary); }
 @media (max-width: 1120px) { .done-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .done-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .done-card { padding: 10px 12px; } .done-card:last-child { grid-column: 1 / -1; } }
+
+.radar-row .hold-line { font-size: 14px; }
+.hold-line strong { color: var(--text-primary); font-weight: 600; }

@@ -2,7 +2,7 @@
 import { ago, esc, pct, px, tone } from './overview.js';
 import { pageJob } from './pages.js';
 import { stripHtml, watchStrips } from './tf-strip.js';
-import { doneRow, doneSum, endedToday, setDone } from './done.js';
+import { doneRow, doneSum, endedToday, holdLine, setDone } from './done.js';
 import { scanHourly, scanReversal } from './reversal-core.js';
 
 const NEW_MS = { m15: 30 * 60 * 1000, h1: 90 * 60 * 1000 };
@@ -22,15 +22,16 @@ function openRow(t, key, lines) {
   const twin = state[key === 'm15' ? 'h1' : 'm15'].some((x) => isOpen(x) && x.symbol === t.symbol && x.side === t.side);
   return `<article class="radar-row${fresh ? ' is-active' : ''}">
     <div class="radar-row-h">${link(t.symbol)}${tag(t.side, fresh ? `试${w} · 刚触发` : `持${w}中`)}${twin ? `<span class="radar-hits" title="检验里两个周期同向并没有更好">${key === 'm15' ? '1 小时' : '15 分钟'}也在</span>` : ''}<span class="radar-now ${tone(t.move)}" title="从进场价算的盈亏，没扣手续费">${pct(t.move * 100, 1)}</span></div>
+    ${holdLine(t)}
     ${stripHtml(t.symbol)}
     ${lines.map((l) => `<p class="radar-when">${l}</p>`).join('')}
   </article>`;
 }
 const row15 = (t) => openRow(t, 'm15', [
-  `${esc(ago(t.at))}触发 · 进场 ${px(t.entry)} · 止损 ${px(t.stop)} · 止盈 ${px(t.goal)}`,
+  `${esc(ago(t.at))}触发 · 止损 ${px(t.stop)} · 止盈 ${px(t.goal)}`,
   `之前${t.side > 0 ? '空头' : '多头'}排列约 ${hours(t.ride)} 小时 · 触发那根成交量是均量的 ${t.volX.toFixed(1)} 倍`]);
 const row1h = (t) => openRow(t, 'h1', [
-  `${esc(ago(t.at))}触发 · 进场 ${px(t.entry)} · 止损 ${px(t.stop)}`,
+  `${esc(ago(t.at))}触发 · 止损 ${px(t.stop)}`,
   `触发前 48 小时 ${pct(t.before * 100, 1)} · 约 ${Math.max(0, Math.ceil((t.until - Date.now()) / 3600e3))} 小时后到期平掉`]);
 const watchRow = (w) => `<article class="radar-row"><div class="radar-row-h">${link(w.symbol)}${tag(w.side, w.side > 0 ? '等做多' : '等做空')}</div>
     ${stripHtml(w.symbol)}

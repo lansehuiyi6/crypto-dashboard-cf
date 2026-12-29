@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardHtml, doneStats, doneSum, endedToday } from '../public/done.js';
+import { cardHtml, doneStats, doneSum, endedToday, holdLine } from '../public/done.js';
 import { endedOld } from '../public/pb80-record.js';
 import { scanHourly } from '../public/reversal-core.js';
 
@@ -36,4 +36,9 @@ test('回踩 80 旧版：换回扣费前的盈亏，没有结束时间的旧记�
   const r = endedOld({ BTC: { trades: [{ t: now - 3 * H, side: -1, entry: 100, old: 0.0052, ends: { old: { exitAt: now - H, exit: 99 } } }, { t: now, side: 1, entry: 1, old: 0.1 }] } }, now);
   assert.equal(r.length, 1);
   assert.ok(Math.abs(r[0].move - 0.006) < 1e-12);
+});
+test('持有价和现价：做空涨了就是亏', () => {
+  const text = (x) => holdLine(x).replace(/<[^>]+>/g, '');
+  assert.equal(text({ entry: 100, side: -1, move: -0.05 }), '持有价 100.00 → 现价 105.00');
+  assert.equal(text({ entry: 100, side: 1, move: -0.05 }), '持有价 100.00 → 现价 95.00');
 });
