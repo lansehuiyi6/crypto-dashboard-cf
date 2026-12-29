@@ -5,7 +5,8 @@
 import { scanText } from './scan-live.js';
 import { backtestLine, backtestOf, backtestTag } from './backtest.js';
 import { evaluateTfForecast } from './ema-core.js';
-import { getPb80Read } from './pb80-live.js';
+import { loadView, saveView } from './last-view.js';
+import { getPb80Old, getPb80Read } from './pb80-live.js';
 import { TYPES, adviceOf } from './radar-core.js';
 import { trendLabel } from './trend-core.js';
 
@@ -28,6 +29,11 @@ const S = {
 /** 只读：其他模块取异动、聪明钱的最新结果 */
 export const overviewState = S;
 let timer = null;
+// 上次的结果：新数据没到的格子先用它
+let prev = null;
+let savedAt = 0;
+const seeded = new Set();
+const SEED = { market: 'ovStats', usdtD: 'ovUsdtD', study: 'ovStudy', hl: 'ovMoney' };
 
 const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -139,9 +145,21 @@ function hlCell(coin) {
 /** board 不传就用首页那份；ValueScan 栏传自己的 */
 export function readCoin(coin, symbol, board = S.board) {
   const b = board || {};
-  const at = (tf) => b[tf] && b[tf][coin];
-  const v = S.scalp[coin];
-  const pbHit = getPb80Read(symbol);
+  // 只有首页那份才拿上次的结果垫着；old 记下哪些还是旧的
+  const back = board === S.board ? prev : null;
+  const old = new Set();
+  const at = (tf) => {
+    const x = b[tf] && b[tf][coin];
+    if (x && x.fromCache) old.add(tf);
+    if (x !== undefined || !back) return x;
+    const y = back.board && back.board[tf] && back.board[tf][coin];
+    if (y) old.add(tf);
+    return y || undefined;
+  };
+  let v = S.scalp[coin];
+  if (!v && back && back.scalp && back.scalp[coin]) { v = back.scalp[coin]; old.add('scalp'); }
+  let pbHit = getPb80Read(symbol);
+  if (!pbHit && board === S.board) { pbHit = getPb80Old(symbol); if (pbHit) old.add('pb80'); }
   const cells = {
     scalp: S.scalpCoins.includes(coin) ? scalpCell(v) : cell('', false, '无', '超短线只看固定六个币'),
     ltf: ltfCell(at('1m'), at('5m')),
@@ -154,23 +172,27 @@ export function readCoin(coin, symbol, board = S.board) {
   };
   const f = evaluateTfForecast({
     r1m: at('1m'), r5m: at('5m'), r15: at('15m'), r1h: at('1h'), h4: at('4h'), d1: at('1d'), w1: at('1w'),
-    shortHistory: b.shortHistory && b.shortHistory[coin],
+    shortHistory: (b.shortHistory && b.shortHistory[coin]) || (back && back.board && back.board.shortHistory && back.board.shortHistory[coin]),
   });
+  const oldTf = TFS.some(([tf]) => old.has(tf));
+  for (const [k, from] of [['scalp', ['scalp']], ['ltf', ['1m', '5m']], ['m15', ['15m']], ['h1', ['1h']], ['h4', ['4h']], ['d1', ['1d']], ['pb80', ['pb80']]]) {
+    if (from.some((x) => old.has(x)) && cells[k] !== LOADING) cells[k] = { ...cells[k], old: true, tip: `上次的结果，正在更新。${cells[k].tip || ''}` };
+  }
 
-  // 只有各策略自己说「可以开」才算；聪明钱和单周期方向不算
+  // 旧结果一律不算可以开。只有各策略自己说「可以开」才算；聪明钱和单周期方向不算
   const opens = [];
-  if (v && v.advice && v.advice.canOpen) {
+  if (v && !old.has('scalp') && v.advice && v.advice.canOpen) {
     opens.push({ name: '超短线', dir: v.advice.cls, act: `试${word(v.advice.cls)}`, text: `限价 ${px(v.advice.entry)}，止损 ${px(v.advice.stop)}` });
   }
   let stopWait = false;
-  if (f && word(f.pred.dir)) {
+  if (f && !oldTf && word(f.pred.dir)) {
     const ut = at('1m') && at('1m').ut;
     const has = ut && Number.isFinite(ut.stop) && Number.isFinite(ut.src);
     // 做多时止损线在现价上方（或做空时在下方）就没有止损可用，先不算可开
     stopWait = Boolean(has && (f.pred.dir === 'long' ? ut.stop >= ut.src : ut.stop <= ut.src));
     if (!stopWait) opens.push({ name: '开仓资格', dir: f.pred.dir, act: f.pred.label, text: has ? `止损参考 $${px(ut.stop)}` : '' });
   }
-  if (pbHit && pbHit.read && pbHit.read.state === 'entry') {
+  if (pbHit && !old.has('pb80') && pbHit.read && pbHit.read.state === 'entry') {
     opens.push({ name: '回踩 80', dir: pbHit.read.dir === 1 ? 'long' : 'short', act: pbHit.read.label, text: '下一根 15 分钟开盘进，止损 1.8%' });
   }
 
@@ -179,7 +201,7 @@ export function readCoin(coin, symbol, board = S.board) {
   const nS = dirs.filter((d) => d === 'short').length;
   const pending = [['scalp', '超短线'], ['ltf', '1m/5m'], ['m15', '15m'], ['h1', '1h'], ['h4', '4h'], ['d1', '1d'], ['pb80', '回踩 80']]
     .filter(([k]) => cells[k] === LOADING || cells[k] === MISS).map(([, n]) => n);
-  return { coin, symbol, cells, f, v, pb: pbHit && pbHit.read, pbErr: Boolean(pbHit && !pbHit.read), opens, stopWait, nL, nS, pending, price: priceOf(coin) };
+  return { coin, symbol, cells, f, v, pb: pbHit && pbHit.read, pbErr: Boolean(pbHit && !pbHit.read), opens, stopWait, nL, nS, pending, old: old.size > 0, price: priceOf(coin) };
 }
 
 function priceOf(coin) {
@@ -192,6 +214,7 @@ function priceOf(coin) {
 /** 一句话说还差什么 */
 export function missText(r) {
   if (r.opens.length) return r.opens.map((o) => `${o.name}（${backtestOf(o.name).text}）${o.act}${o.text ? `，${o.text}` : ''}`).join('；');
+  if (r.old) return '正在更新…';
   if (r.pending.length) return r.pending.length > 3 ? `${r.pending.length} 项还没读到` : `${r.pending.join('、')} 还没读到`;
   const wait = r.v && r.v.advice && r.v.advice.waitFor;
   const level = wait && /1m (收回至|回踩 VWAP|反抽 VWAP|回 VWAP) ([\d,.]+)/.exec(wait);
@@ -216,7 +239,7 @@ function sumOf(r) {
   return ['没方向', ''];
 }
 
-export const chip = (c) => `<span class="ov-chip${c.dir ? ` is-${c.dir}` : ''}${c.on ? ' is-on' : ''}" title="${esc(c.tip || '')}">${esc(c.text)}</span>`;
+export const chip = (c) => `<span class="ov-chip${c.dir ? ` is-${c.dir}` : ''}${c.on ? ' is-on' : ''}${c.old ? ' is-prev' : ''}" title="${esc(c.tip || '')}">${esc(c.text)}</span>`;
 export const tone = (n) => (n > 0 ? 'rise' : n < 0 ? 'fall' : '');
 
 /** 逆势：策略自己写了「轻仓」（大周期反向），或反向的列不少于同向的列 */
@@ -238,6 +261,9 @@ function paintHead(rows) {
       ? `关注的币里 ${withTrend.length} 个有顺势的开仓条件`
       : `关注的币没有顺势的单，${coins.length} 个只有逆势轻仓信号`;
     text = '';
+  } else if (rows.some((r) => r.old)) {
+    title = '先显示上次的结果，正在更新';
+    text = `${prev ? `上次看是${ago(prev.at)}。` : ''}变淡的是上次的，更新完才会说现在有没有可开的单。`;
   } else if (pending.length === rows.length) {
     const failed = rows.some((r) => Object.values(r.cells).includes(MISS));
     title = failed ? '行情暂时没读全' : '正在读取行情';
@@ -457,6 +483,12 @@ function paint() {
   paintStudy(rows);
   paintRadar();
   paintMoney();
+  for (const [k, id] of Object.entries(SEED)) $(id)?.classList.toggle('is-prev', seeded.has(k));
+  // 全部是新数据了才存，免得把旧的再存一遍
+  if (rows.length && !seeded.size && S.study && rows.every((r) => !r.old && !r.pending.length) && Date.now() - savedAt > 60000) {
+    savedAt = Date.now();
+    saveView(S);
+  }
   // 整表重画后把键盘焦点还给原来那一行
   if (focused) $('ovTable').querySelector(`button[data-ov-coin="${focused}"]`)?.focus({ preventScroll: true });
 }
@@ -464,10 +496,27 @@ function paint() {
 /** 各数据源算完后调用；同一批更新只画一次 */
 export function updateOverview(patch = {}) {
   Object.assign(S, patch);
+  Object.keys(patch).forEach((k) => seeded.delete(k));
   if (!timer) timer = setTimeout(paint, 150);
 }
 
+/** 读出上次的结果垫底。已经到了的新数据不动 */
+async function showPrevious() {
+  const v = await loadView();
+  if (!v) return;
+  prev = v;
+  try {
+    Object.entries(S.symbols).forEach(([coin, symbol]) => missText(readCoin(coin, symbol)));
+  } catch (e) { prev = null; console.warn('上次的结果读不懂，不用', e); return; }
+  for (const k of [...Object.keys(SEED), 'prices']) {
+    const empty = !S[k] || (k === 'prices' && !Object.keys(S[k]).length);
+    if (empty && v[k]) { S[k] = v[k]; seeded.add(k); }
+  }
+  updateOverview();
+}
+
 export function initOverview() {
+  showPrevious();
   $('ovTable')?.addEventListener('click', (e) => {
     const row = e.target.closest('[data-ov-coin]');
     if (!row) return;

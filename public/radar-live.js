@@ -27,7 +27,7 @@ const EXCLUDE = new Set([
 ]);
 
 const state = {
-  eps: [], record: null, loadedBar: 0, scanned: 0, failed: 0, noOi: 0,
+  old: 0, eps: [], record: null, loadedBar: 0, scanned: 0, failed: 0, noOi: 0,
   funding: new Map(), universe: null, universeAt: 0, filter: 'all', strong: true, vs: null,
 };
 let busy = false;
@@ -147,7 +147,10 @@ async function readSymbol(symbol, saved, bar, force) {
   const gap = bar - saved.bar;
   const got = old && !gap && !force ? old : await fetchSymbol(symbol, old, gap);
   kept.set(symbol, got);
-  const { raw, oi } = got;
+  return analyze(got);
+}
+
+function analyze({ raw, oi }) {
   const long = parseBars(raw);
   const bars = long.slice(1 - LIMIT);
   return { long, bars, feats: features(bars, oi) };
@@ -271,6 +274,39 @@ function paint() {
   updateOverview({ radar: state.eps });
 }
 
+const BADGES = ['radarBadge', 'aiSignalBadge', 'emaRevBadge', 'hourRevBadge'];
+function markOld(bar) {
+  document.body.toggleAttribute('data-radar-old', Boolean(bar));
+  if (bar) for (const id of BADGES) if ($(id)) $(id).textContent = `先显示 ${clock(bar * BAR_MS)} 的结果，正在更新`;
+}
+
+/** 打开页面时先用本机存的那份算一遍，不等网络；超过 12 小时的不用 */
+let first = null;
+function showSaved() {
+  first ||= restore().then((saved) => {
+    const gap = Math.floor((Date.now() - SETTLE_MS) / BAR_MS) - saved.bar;
+    if (state.record || !saved.rows.has('BTCUSDT') || gap > 48) return saved;
+    const eps = [];
+    const normals = {};
+    const byCoin = new Map();
+    let btcFeat = null;
+    for (const symbol of ['BTCUSDT', ...[...saved.rows.keys()].filter((s) => s !== 'BTCUSDT')]) {
+      const { long, bars, feats } = analyze(saved.rows.get(symbol));
+      if (symbol === 'BTCUSDT') btcFeat = new Map(feats.map((x) => [x.t, x]));
+      normals[symbol] = normalMove(bars);
+      byCoin.set(symbol, long);
+      eps.push(...episodes(symbol, bars, feats, btcFeat));
+    }
+    Object.assign(state, { eps, record: trackRecord(eps, normals), old: saved.bar });
+    paint();
+    updateAiSignals(byCoin);
+    updateReversal(byCoin);
+    markOld(saved.bar);
+    return saved;
+  }).catch((e) => { console.warn('radar saved', e); return { bar: 0, rows: new Map() }; });
+  return first;
+}
+
 /** 只在出现新的已收盘 15m K 后才重新拉一轮 */
 export async function loadRadar(force = false) {
   const list = $('radarList');
@@ -280,8 +316,9 @@ export async function loadRadar(force = false) {
   busy = true;
   const badge = $('radarBadge');
   try {
-    badge.textContent = '正在读合约名单…';
-    const [symbols, saved] = await Promise.all([loadUniverse(), restore()]);
+    if (!state.old) badge.textContent = '正在读合约名单…';
+    // 第一次用刚才已经读出来的那份，之后每轮重新读
+    const [symbols, saved] = await Promise.all([loadUniverse(), state.loadedBar ? restore() : showSaved()]);
     kept = new Map();
     const eps = [];
     const normals = {};
@@ -305,7 +342,7 @@ export async function loadRadar(force = false) {
         if (e.limited) limited = true;
       }
       done += 1;
-      badge.textContent = `扫描中 ${done}/${symbols.length}`;
+      badge.textContent = `${state.old ? `先显示 ${clock(state.old * BAR_MS)} 的结果，` : ''}扫描中 ${done}/${symbols.length}`;
     };
     await one(symbols[0]);
     // 只补几根时每个请求都很小，可以多开几路
@@ -316,7 +353,7 @@ export async function loadRadar(force = false) {
     }));
     if (limited || failed > symbols.length / 2) {
       // 半套数据会让人误以为市场很安静，宁可保留上一轮
-      badge.textContent = limited ? '币安限频，稍后重试' : '多数币没拉到，稍后重试';
+      badge.textContent = (limited ? '币安限频，稍后重试' : '多数币没拉到，稍后重试') + (state.old ? `，现在显示的是 ${clock(state.old * BAR_MS)} 的结果` : '');
       if (!state.record) {
         list.innerHTML = '<div class="empty">这一轮数据不完整，没有显示。</div>';
         updateOverview({ radarNote: badge.textContent });
@@ -324,8 +361,9 @@ export async function loadRadar(force = false) {
       return;
     }
     Object.assign(state, {
-      eps, record: trackRecord(eps, normals), loadedBar: bar, scanned: symbols.length - failed, failed, noOi,
+      eps, record: trackRecord(eps, normals), loadedBar: bar, old: 0, scanned: symbols.length - failed, failed, noOi,
     });
+    markOld(0);
     paint();
     updateAiSignals(byCoin);
     updateReversal(byCoin);
@@ -333,7 +371,7 @@ export async function loadRadar(force = false) {
       + (failed ? ` · ${failed} 个失败` : '') + (noOi ? ` · ${noOi} 个缺持仓数据` : '');
     if (bar !== saved.bar || [...kept.keys()].some((s) => !saved.rows.has(s))) setTimeout(() => keep(bar), 1000);
   } catch (e) {
-    badge.textContent = e.limited ? '币安限频，稍后重试' : '这轮没读到';
+    badge.textContent = (e.limited ? '币安限频，稍后重试' : '这轮没读到') + (state.old ? `，现在显示的是 ${clock(state.old * BAR_MS)} 的结果` : '');
     if (!state.record) {
       list.innerHTML = `<div class="empty">异动雷达加载失败：${esc(e.message)}</div>`;
       updateOverview({ radarNote: badge.textContent });
@@ -362,6 +400,7 @@ export function initRadar() {
     else state.strong = !state.strong;
     paint();
   });
+  setTimeout(showSaved, 0);
   // 首页先让价格和策略表读；直接打开异动、反转页就马上开始
   setTimeout(() => loadRadar().catch(() => {}), ['radar', 'reversal'].includes(currentPage()) ? 0 : 1500);
   setInterval(() => loadRadar().catch(() => {}), 60000);

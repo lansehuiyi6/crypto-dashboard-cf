@@ -24,7 +24,7 @@ import { initOverview, overviewState, updateOverview, ago, isScanOld, esc, level
 import { getStudyReads, loadStudyReads } from './creator-live.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { backtestLine, backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
-import { loadPb80, pb80StripHtml, setPb80Repaint } from './pb80-live.js';
+import { loadPb80, pb80StripHtml, setPb80Repaint, showPb80Last } from './pb80-live.js';
 import { loadPb80Record } from './pb80-record.js';
 
 paintBacktestTags();
@@ -640,6 +640,10 @@ function lsGet(key, maxAgeMs) {
   }
 }
 
+function lsAge(key) {
+  try { return Date.now() - JSON.parse(localStorage.getItem(key)).ts; } catch { return Infinity; }
+}
+
 function lsSet(key, data) {
   try {
     localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
@@ -1153,6 +1157,12 @@ function enrichBoardKeltnerAdx(board) {
 
 function hydrateBoardFromCache(board) {
   let hits = 0;
+  // 缓存超过保鲜期（至少 5 分钟）就标上：先显示，但不算可以开，也不发通知
+  const mark = (row, symbol, interval) => {
+    if (lsAge(LS_KLINE + symbol + ':' + interval) <= Math.max(klineFreshMs(interval), 5 * 60 * 1000)) return row;
+    board.stale = true;
+    return { ...row, fromCache: true };
+  };
   for (const tf of BOARD_INTERVALS) board[tf] = board[tf] || {};
   for (const [coin, symbol] of Object.entries(getStrategySymbolMap())) {
     for (const interval of EXEC_INTERVALS) {
@@ -1161,7 +1171,7 @@ function hydrateBoardFromCache(board) {
       try {
         const row = rowFromKlines(cached, coin, interval);
         if (row) {
-          board[interval][coin] = row;
+          board[interval][coin] = mark(row, symbol, interval);
           hits += 1;
         }
       } catch { /* ignore bad cache */ }
@@ -1175,7 +1185,7 @@ function hydrateBoardFromCache(board) {
       try {
         const mk = htfFromKlines(cached, coin, interval);
         if (mk) {
-          board[interval][coin] = mk;
+          board[interval][coin] = mark(mk, symbol, interval);
           hits += 1;
         }
         if (interval === '4h') {
@@ -1190,7 +1200,7 @@ function hydrateBoardFromCache(board) {
       try {
         const row = ltfFromKlines(cached, coin, interval);
         if (row) {
-          board[interval][coin] = row;
+          board[interval][coin] = mark(row, symbol, interval);
           hits += 1;
         }
       } catch { /* ignore */ }
@@ -2568,7 +2578,7 @@ async function loadEmaStrategy(force = false) {
   const usdtPromise = loadUsdtD(board, force);
   const cachedHits = hydrateBoardFromCache(board);
   if (cachedHits) {
-    paintEmaBoard(board, { immediate: true, notify: true });
+    paintEmaBoard(board, { immediate: true, notify: !board.stale });
     setEmaNote(board);
   }
 
@@ -4085,6 +4095,7 @@ initEmaNotifyUi();
 initTempPairUi();
 initTradeAdviceUi();
 initStrips((board, coin, symbol) => fetchSymbolIntoBoard(board, coin, symbol, false, getFuturesKlines));
+showPb80Last();
 initRadar();
 setPb80Repaint(() => {
   if (lastEmaBoard) renderEmaCards(lastEmaBoard);

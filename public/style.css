@@ -4237,3 +4237,7 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .ai-state.is-live { border-color: rgba(88, 166, 255, 0.5); color: var(--blue); }
 .ai-state .up { color: var(--rise); }
 .ai-state .down { color: var(--fall); }
+
+/* 上次的结果，新数据还没到 */
+.is-prev, body[data-radar-old] :is(#radarList, #aiSignalBody, #emaRevBody, #hourRevBody, #ovRadar, #ovDone) { opacity: 0.55; }
+.ov-chip.is-prev { border-style: dashed; }

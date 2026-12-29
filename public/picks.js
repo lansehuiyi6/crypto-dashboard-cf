@@ -4,7 +4,7 @@
  * 只列顺势的；逆势轻仓只报个数。不进共振，也不发通知。
  */
 import {
-  chip, esc, isCounter, missText, overviewState, pct, px, readCoin, tone, updateOverview,
+  ago, chip, esc, isCounter, missText, overviewState, pct, px, readCoin, tone, updateOverview,
 } from './overview.js';
 import { backtestOf } from './backtest.js';
 import { allTickers } from './fapi-shared.js';
@@ -29,6 +29,16 @@ let list = [];
 let busy = false;
 let note = '';
 const reads = new Map();
+const LS_LAST = 'cd:picks-last';
+let firstDone = false; // 第一轮读完前先显示上次的名单
+
+function lastHtml() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_LAST));
+    if (!v || !(Date.now() - v.at < 12 * 3600 * 1000)) return '';
+    return `<p class="pk-empty">先显示 ${esc(ago(v.at))}的名单，正在重算，先别照着开。</p><div class="is-prev">${v.html}</div>`;
+  } catch { return ''; }
+}
 
 const $ = (id) => document.getElementById(id);
 const word = (d) => (d === 'long' ? '看涨' : d === 'short' ? '看跌' : '');
@@ -128,6 +138,9 @@ export function paintPicks() {
   let html = '';
   if (open.length) html += `<h3>可以开（顺势）</h3><ul>${open.map((r) => rowHtml(r, false)).join('')}</ul>`;
   if (near.length) html += `<h3>接近，还差条件</h3><ul>${near.map((r) => rowHtml(r, true)).join('')}</ul>`;
+  if (html && firstDone) try { localStorage.setItem(LS_LAST, JSON.stringify({ at: Date.now(), html })); } catch { /* 空间不够就不存 */ }
+  if (firstDone && !html && j.read && !j.unread) localStorage.removeItem(LS_LAST);
+  if (!firstDone && !note) html = lastHtml() || html;
   if (!html) {
     const text = note || (!list.length || !j.read ? '正在读候选币的 K 线…'
       : j.unread ? '已读到的候选币里没有顺势可开的单，其余还在读。' : '候选币里现在没有顺势可开的单。');
@@ -170,6 +183,7 @@ export async function loadPicks() {
     if (!list.length) note = e.message === '币安限频' ? '币安限频，稍后重试。' : '候选币这次没读到，会自动重试。';
   } finally {
     busy = false;
+    firstDone = true;
     paintPicks();
   }
 }

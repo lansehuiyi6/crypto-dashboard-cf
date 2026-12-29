@@ -32,6 +32,11 @@ const LIMITS = [
 ];
 
 const cache = new Map();
+// 上次打开时的结果，新的没到之前先垫着
+const LS_LAST = 'cd:pb80-last';
+const OLD_MS = 12 * 3600 * 1000;
+const old = new Map();
+let oldAt = 0;
 let lastTop = [];
 let rankedAt = 0;
 let cryptoSet = null;
@@ -44,6 +49,26 @@ let repaint = null;
 export function getPb80Read(symbol) {
   const hit = cache.get(symbol);
   return hit && hit.at ? hit : null;
+}
+
+export const getPb80Old = (symbol) => old.get(symbol) || null;
+const look = (symbol) => { const hit = cache.get(symbol); return hit && hit.at ? hit : old.get(symbol) || hit; };
+
+/** 打开页面时调用一次：先把上次的 24 个画出来 */
+export function showPb80Last() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_LAST));
+    if (!v || !(Date.now() - v.at < OLD_MS)) return;
+    oldAt = v.at;
+    for (const [s, hit] of v.rows) old.set(s, hit);
+    paint(v.top.map((symbol) => ({ symbol })));
+  } catch { /* 没有或读不懂就从空白开始 */ }
+}
+function saveLast(top) {
+  try {
+    const rows = [...cache].filter(([, h]) => h.at && h.read).map(([s, h]) => [s, h]);
+    localStorage.setItem(LS_LAST, JSON.stringify({ at: Date.now(), top: top.map((t) => t.symbol), rows }));
+  } catch { /* 空间不够就不存 */ }
 }
 
 /** 成交额前 24 里现在可以进场的 */
@@ -140,7 +165,7 @@ export function pb80StripHtml(symbol) {
 }
 
 function rowHtml(symbol) {
-  const hit = cache.get(symbol) || {};
+  const hit = look(symbol) || {};
   const read = hit.read;
   const name = coinOf(symbol);
   const vol = fmtVol(hit.quoteVolume);
@@ -180,13 +205,13 @@ function paint(top) {
   const waits = [];
   const flats = [];
   for (const t of top) {
-    const read = cache.get(t.symbol)?.read;
+    const read = look(t.symbol)?.read;
     if (!read || read.label === '数据不够' || read.label === '不开') flats.push(t.symbol);
     else if (read.state === 'entry' && read.dir === 1) longs.push(t.symbol);
     else if (read.state === 'entry' && read.dir === -1) shorts.push(t.symbol);
     else waits.push(t.symbol);
   }
-  const byAdx = (a, b) => (cache.get(b)?.read?.adx || 0) - (cache.get(a)?.read?.adx || 0);
+  const byAdx = (a, b) => (look(b)?.read?.adx || 0) - (look(a)?.read?.adx || 0);
   longs.sort(byAdx);
   shorts.sort(byAdx);
   waits.sort(byAdx);
@@ -200,7 +225,9 @@ function paint(top) {
   flatBox.textContent = names.length
     ? `不开 ${names.length} 个：${names.join('、')}。方向、带宽、ADX 或回踩没同时满足。`
     : '这 24 个都有方向或在等回踩。';
-  if (badge) badge.textContent = `前 ${top.length} · 已收盘`;
+  const isOld = top.some((t) => !cache.get(t.symbol)?.at);
+  if (badge) badge.textContent = isOld ? `先显示 ${Math.round((Date.now() - oldAt) / 60000)} 分钟前的，正在更新` : `前 ${top.length} · 已收盘`;
+  longBox.closest('.pb80-grid')?.classList.toggle('is-prev', isOld);
   const counts = {
     pb80LongCount: longs.length,
     pb80ShortCount: shorts.length,
@@ -299,7 +326,7 @@ export async function loadPb80({ force = false, symbols = [] } = {}) {
   }
   const badge = document.getElementById('pb80Badge');
   busy = true;
-  if (badge && !lastTop.length) badge.textContent = '正在读已收盘 K 线…';
+  if (badge && !lastTop.length && !old.size) badge.textContent = '正在读已收盘 K 线…';
   try {
     const now = Date.now();
     let top = lastTop;
@@ -340,6 +367,7 @@ export async function loadPb80({ force = false, symbols = [] } = {}) {
       if (first.has(sym) && --waiting === 0 && typeof repaint === 'function') repaint();
     });
     paint(top);
+    if (top.length) saveLast(top);
     if (typeof repaint === 'function') repaint();
   } catch {
     if (badge) badge.textContent = '这轮没算完';
