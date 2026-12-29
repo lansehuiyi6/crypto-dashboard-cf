@@ -5,6 +5,7 @@ const LS_COLOR = 'cd:color';
 const jobs = [];
 const listeners = [];
 let coinArg = '';
+let started = false;
 
 function parseHash() {
   const [page, arg] = decodeURIComponent(location.hash.slice(1)).split('/');
@@ -21,7 +22,10 @@ function run(job, force) {
 
 /** 只在某一页打开时才跑的加载；离开后暂停，回来时过期就补一次 */
 export function pageJob(page, every, fn) {
-  jobs.push({ page, every, fn, at: 0 });
+  const job = { page, every, fn, at: 0 };
+  jobs.push(job);
+  // 开页之后才登记的，当前页就要用就马上跑，不等下一次 15 秒检查
+  if (started && page === currentPage()) run(job);
 }
 
 export function runPageJobs(force = false) {
@@ -70,5 +74,6 @@ export function initPages() {
   });
   window.addEventListener('hashchange', () => apply());
   apply(true);
+  started = true;
   setInterval(() => runPageJobs(), 15000);
 }

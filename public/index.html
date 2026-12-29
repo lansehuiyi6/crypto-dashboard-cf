@@ -8,13 +8,15 @@
   <meta name="format-detection" content="telephone=no">
   <title>加密资产短线投资看板 | Crypto Dashboard</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://data-api.binance.vision" crossorigin>
+  <link rel="preconnect" href="https://fapi.binance.com" crossorigin>
 </head>
 <body data-page="home">
   <script>
     (function () {
       var p = location.hash.slice(1).split('/')[0];
-      if (/^(home|radar|coin|money|study)$/.test(p)) document.body.dataset.page = p;
+      if (/^(home|radar|reversal|engine|coin|money|study)$/.test(p)) document.body.dataset.page = p;
       try { document.documentElement.dataset.color = localStorage.getItem('cd:color') || 'green-up'; } catch (e) {}
     })();
   </script>

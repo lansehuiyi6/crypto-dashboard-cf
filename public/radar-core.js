@@ -67,6 +67,17 @@ export function parseBars(raw, now = Date.now()) {
   return out;
 }
 
+/**
+ * 把新读的几行接到上次存的后面。同一时间以新读的为准，只留最后 keep 行。
+ * 中间接不上（隔太久、缺行）返回 null，调用方要整段重读。
+ */
+export function mergeRows(old, fresh, timeOf, keep) {
+  if (!old?.length || !fresh?.length) return null;
+  const from = timeOf(fresh[0]);
+  if (from > timeOf(old.at(-1)) + BAR_MS) return null;
+  return [...old.filter((r) => timeOf(r) < from), ...fresh].slice(-keep);
+}
+
 function prefix(n, fn) {
   const s = new Float64Array(n + 1);
   for (let i = 0; i < n; i++) s[i + 1] = s[i] + fn(i);

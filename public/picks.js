@@ -7,10 +7,10 @@ import {
   chip, esc, isCounter, missText, overviewState, pct, px, readCoin, tone, updateOverview,
 } from './overview.js';
 import { backtestOf } from './backtest.js';
+import { allTickers } from './fapi-shared.js';
 import { getPb80Entries } from './pb80-live.js';
 import { GROUPS, valuescanRows } from './valuescan-live.js';
 
-const FAPI = 'https://fapi.binance.com';
 const MIN_QUOTE_VOL = 10e6; // 和异动雷达同一条线，太薄的盘子止损会滑
 const MAX_CANDIDATES = 18;
 const MAX_OPEN = 6;
@@ -35,9 +35,7 @@ const word = (d) => (d === 'long' ? '看涨' : d === 'short' ? '看跌' : '');
 
 async function loadTickers() {
   if (tickers.size && Date.now() - tickersAt < TICKER_MS) return;
-  const res = await fetch(`${FAPI}/fapi/v1/ticker/24hr`, { signal: AbortSignal.timeout(12000) });
-  if (!res.ok) throw new Error(res.status === 429 || res.status === 418 ? '币安限频' : `ticker ${res.status}`);
-  const rows = await res.json();
+  const rows = await allTickers().catch((e) => { throw e.limited ? new Error('币安限频') : e; });
   tickers = new Map(rows.map((t) => [t.symbol, { usd: +t.lastPrice, chg: +t.priceChangePercent, vol: +t.quoteVolume }]));
   tickersAt = Date.now();
 }

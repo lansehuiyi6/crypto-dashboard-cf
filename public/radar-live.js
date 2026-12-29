@@ -3,11 +3,12 @@
  * 独立栏：不写进共振 / 开仓资格 / 通知。
  */
 import {
-  BAR_MS, KLINES, TYPES, adviceOf, episodes, features, freshRecord, normalMove, parseBars, trackRecord,
+  BAR_MS, KLINES, TYPES, adviceOf, episodes, features, freshRecord, mergeRows, normalMove, parseBars, trackRecord,
 } from './radar-core.js';
-import { pageJob } from './pages.js';
+import { currentPage, pageJob } from './pages.js';
 import { backtestLine, backtestTag } from './backtest.js';
 import { doneRow, doneSum, endedToday, holdLine, setDone } from './done.js';
+import { allTickers, contractInfo } from './fapi-shared.js';
 import { stripHtml, watchStrips } from './tf-strip.js';
 import { updateOverview } from './overview.js';
 import { initReversal, updateReversal } from './reversal-live.js';
@@ -78,14 +79,14 @@ async function getJson(path) {
 
 async function loadUniverse() {
   if (!state.universe || Date.now() - state.universeAt > 6 * 3600 * 1000) {
-    const info = await getJson('/fapi/v1/exchangeInfo');
+    const info = await contractInfo();
     state.universe = new Set(info.symbols.filter((s) => s.status === 'TRADING'
       && s.contractType === 'PERPETUAL' && s.quoteAsset === 'USDT' && s.underlyingType === 'COIN'
       && !(s.underlyingSubType || []).includes('TradFi') && !EXCLUDE.has(s.symbol)).map((s) => s.symbol));
     state.universeAt = Date.now();
   }
   const [tickers, premium] = await Promise.all([
-    getJson('/fapi/v1/ticker/24hr'),
+    allTickers(),
     getJson('/fapi/v1/premiumIndex').catch(() => []),
   ]);
   state.funding = new Map(premium.map((p) => [p.symbol, +p.lastFundingRate]));
@@ -97,11 +98,56 @@ async function loadUniverse() {
   return ['BTCUSDT', ...top.filter((s) => s !== 'BTCUSDT')];
 }
 
-async function readSymbol(symbol) {
+// 上次读到的存在本机：同一根 15 分钟里重开直接用，隔了几根就只补那几根。
+// 整段重读一次约 4 MB、用掉币安每分钟限额的两成，不能每次都来
+const CACHE = 'cd-radar-v1';
+const CACHE_URL = '/__radar';
+const MAX_GAP = 90; // 补的根数不到 100 时，请求权重最低
+let kept = new Map();
+
+async function restore() {
+  try {
+    const hit = await (await caches.open(CACHE)).match(CACHE_URL);
+    const saved = hit && await hit.json();
+    return saved ? { bar: saved.bar, rows: new Map(saved.rows) } : { bar: 0, rows: new Map() };
+  } catch { return { bar: 0, rows: new Map() }; }
+}
+async function keep(bar) {
+  const rows = [...kept];
+  try {
+    await (await caches.open(CACHE)).put(CACHE_URL, new Response(JSON.stringify({ bar, rows })));
+  } catch { /* 隐私模式或空间不够：下次重新读 */ }
+}
+
+async function fetchRows(symbol, klines, ois) {
   const [raw, oi] = await Promise.all([
-    getJson(`/fapi/v1/klines?symbol=${symbol}&interval=15m&limit=${KLINES}`),
-    getJson(`/futures/data/openInterestHist?symbol=${symbol}&period=15m&limit=${LIMIT}`),
+    getJson(`/fapi/v1/klines?symbol=${symbol}&interval=15m&limit=${klines}`),
+    getJson(`/futures/data/openInterestHist?symbol=${symbol}&period=15m&limit=${ois}`),
   ]);
+  // 只留此刻已收盘的，否则存下来再用时，没走完的那根会被当成已收盘
+  const now = Date.now();
+  return {
+    raw: raw.filter((k) => +k[0] + BAR_MS <= now),
+    oi: oi.map((r) => ({ timestamp: +r.timestamp, sumOpenInterest: r.sumOpenInterest })),
+  };
+}
+
+async function fetchSymbol(symbol, old, gap) {
+  if (old && gap <= MAX_GAP) {
+    const add = await fetchRows(symbol, gap + 3, gap + 4);
+    const raw = mergeRows(old.raw, add.raw, (k) => +k[0], KLINES);
+    const oi = mergeRows(old.oi, add.oi, (r) => r.timestamp, LIMIT);
+    if (raw && oi) return { raw, oi };
+  }
+  return fetchRows(symbol, KLINES, LIMIT);
+}
+
+async function readSymbol(symbol, saved, bar, force) {
+  const old = saved.rows.get(symbol);
+  const gap = bar - saved.bar;
+  const got = old && !gap && !force ? old : await fetchSymbol(symbol, old, gap);
+  kept.set(symbol, got);
+  const { raw, oi } = got;
   const long = parseBars(raw);
   const bars = long.slice(1 - LIMIT);
   return { long, bars, feats: features(bars, oi) };
@@ -235,7 +281,8 @@ export async function loadRadar(force = false) {
   const badge = $('radarBadge');
   try {
     badge.textContent = '正在读合约名单…';
-    const symbols = await loadUniverse();
+    const [symbols, saved] = await Promise.all([loadUniverse(), restore()]);
+    kept = new Map();
     const eps = [];
     const normals = {};
     const byCoin = new Map();
@@ -246,7 +293,7 @@ export async function loadRadar(force = false) {
     let limited = false;
     const one = async (symbol) => {
       try {
-        const { long, bars, feats } = await readSymbol(symbol);
+        const { long, bars, feats } = await readSymbol(symbol, saved, bar, force);
         if (symbol === 'BTCUSDT') btcFeat = new Map(feats.map((x) => [x.t, x]));
         if (feats.length && feats.every((x) => x.oz == null)) noOi += 1;
         normals[symbol] = normalMove(bars);
@@ -254,14 +301,17 @@ export async function loadRadar(force = false) {
         eps.push(...episodes(symbol, bars, feats, btcFeat));
       } catch (e) {
         failed += 1;
+        if (e instanceof ReferenceError || e instanceof TypeError) console.warn('radar', symbol, e);
         if (e.limited) limited = true;
       }
       done += 1;
       badge.textContent = `扫描中 ${done}/${symbols.length}`;
     };
     await one(symbols[0]);
+    // 只补几根时每个请求都很小，可以多开几路
+    const lanes = saved.rows.size && bar - saved.bar <= MAX_GAP ? 16 : 8;
     let next = 1;
-    await Promise.all(Array.from({ length: 4 }, async () => {
+    await Promise.all(Array.from({ length: lanes }, async () => {
       while (next < symbols.length && !limited) await one(symbols[next++]);
     }));
     if (limited || failed > symbols.length / 2) {
@@ -281,6 +331,7 @@ export async function loadRadar(force = false) {
     updateReversal(byCoin);
     badge.textContent = `${state.scanned} 个合约 · ${clock(bar * BAR_MS)} 收盘`
       + (failed ? ` · ${failed} 个失败` : '') + (noOi ? ` · ${noOi} 个缺持仓数据` : '');
+    if (bar !== saved.bar || [...kept.keys()].some((s) => !saved.rows.has(s))) setTimeout(() => keep(bar), 1000);
   } catch (e) {
     badge.textContent = e.limited ? '币安限频，稍后重试' : '这轮没读到';
     if (!state.record) {
@@ -311,8 +362,8 @@ export function initRadar() {
     else state.strong = !state.strong;
     paint();
   });
-  // 让出首屏给价格和策略卡
-  setTimeout(() => loadRadar().catch(() => {}), 4000);
+  // 首页先让价格和策略表读；直接打开异动、反转页就马上开始
+  setTimeout(() => loadRadar().catch(() => {}), ['radar', 'reversal'].includes(currentPage()) ? 0 : 1500);
   setInterval(() => loadRadar().catch(() => {}), 60000);
   pageJob('radar', 180000, loadOverlap);
 }

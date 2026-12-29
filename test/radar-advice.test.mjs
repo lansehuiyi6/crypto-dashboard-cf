@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BAR_MS, PLAN_HOLD, adviceOf, episodes } from '../public/radar-core.js';
+import { BAR_MS, PLAN_HOLD, adviceOf, episodes, mergeRows } from '../public/radar-core.js';
 import { cellsOf, stripCells } from '../public/tf-strip.js';
 
 // 直接给特征，触发点固定在第 10 根
@@ -44,4 +44,15 @@ test('小格：没读到、太新、方向计数', () => {
   const c = cellsOf('X', board);
   assert.deepEqual([c.ltf.text, c.m15.text, c.h1.text, c.h4.text, c.d1.text], ['多', '没读到', '空', '没读到', '太新']);
   assert.match(stripCells(c), /多 1 · 空 1/);
+});
+
+test('只补新 K 线：接得上就和整段重读一样，接不上就要求重读', () => {
+  const rows = (a, b, v = 0) => Array.from({ length: b - a }, (_, i) => [(a + i) * BAR_MS, v]);
+  const t = (r) => r[0];
+  assert.deepEqual(mergeRows(rows(0, 700), rows(698, 705), t, 700), rows(5, 705));
+  assert.deepEqual(mergeRows(rows(0, 700), rows(700, 702), t, 700), rows(2, 702));
+  assert.equal(mergeRows(rows(0, 10), rows(8, 11, 9), t, 700)[8][1], 9); // 重叠部分以新读的为准
+  assert.equal(mergeRows(rows(0, 700), rows(701, 705), t, 700), null);
+  assert.equal(mergeRows(undefined, rows(0, 5), t, 700), null);
+  assert.equal(mergeRows(rows(0, 5), [], t, 700), null);
 });

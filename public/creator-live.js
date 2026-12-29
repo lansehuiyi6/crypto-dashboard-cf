@@ -889,7 +889,7 @@ function mainStripHtml(reads) {
 async function fetchRows(coin, interval, limit) {
   const root = coin.futures
     ? 'https://fapi.binance.com/fapi/v1/klines'
-    : 'https://api.binance.com/api/v3/klines';
+    : 'https://data-api.binance.vision/api/v3/klines'; // 和 api.binance.com 同一份数据，专供公开行情
   const res = await fetch(`${root}?symbol=${coin.pair}&interval=${interval}&limit=${limit}`);
   if (!res.ok) throw new Error(`${coin.sym} ${interval} ${res.status}`);
   const rows = await res.json();

@@ -4,6 +4,7 @@
  */
 
 import { backtestLine, backtestTag } from './backtest.js';
+import { allTickers, contractInfo } from './fapi-shared.js';
 import {
   D1,
   H1,
@@ -221,9 +222,7 @@ function tradable(symbol) {
 
 async function loadCryptoPerps() {
   if (cryptoSet && Date.now() - cryptoAt < 30 * 60 * 1000) return cryptoSet;
-  const res = await fetch(`${FAPI}/fapi/v1/exchangeInfo`, { signal: AbortSignal.timeout(20000) });
-  if (!res.ok) throw new Error('exchangeInfo ' + res.status);
-  const data = await res.json();
+  const data = await contractInfo();
   const set = new Set();
   for (const s of data.symbols || []) {
     if (s.status !== 'TRADING' || s.contractType !== 'PERPETUAL' || s.quoteAsset !== 'USDT') continue;
@@ -239,10 +238,7 @@ async function loadCryptoPerps() {
 
 async function fetchTop() {
   const [rows, coins] = await Promise.all([
-    fetch(`${FAPI}/fapi/v1/ticker/24hr`, { signal: AbortSignal.timeout(12000) }).then((res) => {
-      if (!res.ok) throw new Error('ticker ' + res.status);
-      return res.json();
-    }),
+    allTickers(),
     loadCryptoPerps(),
   ]);
   return rows
@@ -268,10 +264,7 @@ async function fetchKlines(symbol, interval, limit) {
 }
 
 async function readSymbol(symbol) {
-  const got = {};
-  for (const [tf, limit, ms] of LIMITS) {
-    got[tf] = dropForming(await fetchKlines(symbol, tf, limit), ms);
-  }
+  const got = Object.fromEntries(await Promise.all(LIMITS.map(async ([tf, limit, ms]) => [tf, dropForming(await fetchKlines(symbol, tf, limit), ms)])));
   const pack = {
     m15: prepareM15(got['15m']),
     h1: prepareH1(got['1h']),
@@ -328,11 +321,14 @@ export async function loadPb80({ force = false, symbols = [] } = {}) {
       hit.chg = t.chg;
       cache.set(t.symbol, hit);
     });
-    const want = new Set([...top.map((t) => t.symbol), ...symbols.filter(Boolean)]);
+    // 关注的币先读，首页表格不用等另外 24 个
+    const first = new Set(symbols.filter(Boolean));
+    const want = new Set([...first, ...top.map((t) => t.symbol)]);
     const todo = [...want].filter((sym) => {
       const hit = cache.get(sym);
       return force || !hit || !hit.at || now - hit.at > CACHE_MS || hit.err;
     });
+    let waiting = todo.filter((s) => first.has(s)).length;
     await mapPool(todo, 4, async (sym) => {
       const prev = cache.get(sym) || {};
       try {
@@ -341,6 +337,7 @@ export async function loadPb80({ force = false, symbols = [] } = {}) {
       } catch (err) {
         cache.set(sym, { ...prev, at: Date.now(), read: null, err: err && err.message ? err.message : 'fail' });
       }
+      if (first.has(sym) && --waiting === 0 && typeof repaint === 'function') repaint();
     });
     paint(top);
     if (typeof repaint === 'function') repaint();

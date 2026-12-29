@@ -20,7 +20,7 @@ import {
   parseTradeSymbol,
 } from './ema-core.js';
 import { SCALP_SYMBOLS, evaluateScalp } from './scalp-core.js';
-import { initOverview, updateOverview, ago, isScanOld, esc, levelText, pct, px as pxShort, trendChip, trendText } from './overview.js';
+import { initOverview, overviewState, updateOverview, ago, isScanOld, esc, levelText, pct, px as pxShort, trendChip, trendText } from './overview.js';
 import { getStudyReads, loadStudyReads } from './creator-live.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { backtestLine, backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
@@ -1203,7 +1203,7 @@ function hydrateBoardFromCache(board) {
   return hits;
 }
 
-const KLINE_NET_CONCURRENCY = 4;
+const KLINE_NET_CONCURRENCY = 8;
 let klineNetInflight = 0;
 const klineNetWaiters = [];
 let klineBackoffUntil = 0;
@@ -1248,6 +1248,10 @@ async function mapPoolClient(items, concurrency, fn) {
   return results;
 }
 
+// 现货没有的币直接读合约。现货两个地址是同一份名单，一个说没有就不用再问另一个（它会干等 8 秒）
+const noSpot = new Set(['XAUUSDT']);
+let spotWorks = false; // 这次打开后，现货地址成功过
+
 async function fetchKlinesClient(symbol, interval, limit = KLINE_LIMIT) {
   const aliases = symbol === 'XAUUSDT' ? ['XAUUSDT', 'PAXGUSDT'] : [symbol];
   const lim = Math.max(Number(limit) || KLINE_LIMIT, 100);
@@ -1260,7 +1264,9 @@ async function fetchKlinesClient(symbol, interval, limit = KLINE_LIMIT) {
   let short = false; // 有源正常返回但根数不够
   let failed = false; // 有源没读到（400 = 没有这个交易对，不算）
   for (const sym of aliases) {
+    let skipSpot = noSpot.has(sym);
     for (const make of hosts) {
+      if (skipSpot && make !== hosts[hosts.length - 1]) continue;
       try {
         const res = await fetch(make(sym), { signal: AbortSignal.timeout(8000) });
         if (res.status === 429 || res.status === 418) {
@@ -1272,14 +1278,18 @@ async function fetchKlinesClient(symbol, interval, limit = KLINE_LIMIT) {
         }
         if (!res.ok) {
           if (res.status !== 400) failed = true;
+          else if (make === hosts[0]) { noSpot.add(sym); skipSpot = true; }
           lastErr = new Error('klines ' + res.status);
           continue;
         }
         const data = await res.json();
+        if (make === hosts[0]) spotWorks = true;
         if (Array.isArray(data) && data.length >= klineMinBars(interval, lim)) return data;
         if (Array.isArray(data) && data.length) short = true;
         lastErr = new Error('klines short');
       } catch (e) {
+        // 现货没有这个币时，浏览器拿不到 400，只报 TypeError。别的币读得到，就说明是没有，不是断网
+        if (make === hosts[0] && spotWorks && e instanceof TypeError) skipSpot = true;
         failed = true;
         lastErr = e;
       }
@@ -1361,7 +1371,7 @@ function lookupPriceAsOf(sortedPairs, t) {
 }
 
 async function fetchUsdtCircUsd() {
-  const res = await fetch('https://stablecoins.llama.fi/stablecoincharts/all?stablecoin=1');
+  const res = await fetch('https://stablecoins.llama.fi/stablecoincharts/all?stablecoin=1', { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error('llama usdt ' + res.status);
   const arr = await res.json();
   if (!Array.isArray(arr) || !arr.length) throw new Error('llama usdt empty');
@@ -1411,8 +1421,8 @@ function buildUsdtDRow(klines, interval) {
 }
 
 async function fetchUsdtDFromBinanceProxy(scaleTo) {
-  const usdtMc = await fetchUsdtCircUsd();
-  const [btc1h, eth1h, btc15, eth15] = await Promise.all([
+  const [usdtMc, btc1h, eth1h, btc15, eth15] = await Promise.all([
+    fetchUsdtCircUsd(),
     fetchKlinesClient('BTCUSDT', '1h', 160),
     fetchKlinesClient('ETHUSDT', '1h', 160),
     fetchKlinesClient('BTCUSDT', '15m', 160),
@@ -1449,34 +1459,36 @@ async function fetchUsdtDInBrowser() {
   }
   if (Number.isFinite(scaleTo)) out.meta.scaleTo = scaleTo;
 
-  // 主路径：币安代理（稳定，不受 CG 429 影响）
+  const errors = [];
+  const fromProxy = async () => {
+    const r = await fetchUsdtDFromBinanceProxy(scaleTo).catch((err) => { errors.push('币安/Llama 代理失败：' + (err.message || err)); throw err; });
+    if (r['1h'] || r['15m']) return r;
+    errors.push('币安代理序列不足以计算 EMA');
+    throw new Error('proxy empty');
+  };
+  const fromCoinGecko = async () => {
+    try {
+      const [t, b, e] = await Promise.all(['tether', 'bitcoin', 'ethereum'].map((id) => fetchCgMcaps(id, 14)));
+      const k1h = toDominanceKlines(t, b, e, INTERVAL_MS['1h'], scaleTo);
+      const k15 = toDominanceKlines(t, b, e, INTERVAL_MS['15m'], scaleTo);
+      const r = { '1h': buildUsdtDRow(k1h, '1h'), '15m': buildUsdtDRow(k15, '15m'), meta: { ...out.meta, source: 'CoinGecko market_chart 14d', bars1h: k1h.length, bars15: k15.length }, error: '' };
+      if (!r['1h'] && !r['15m']) throw new Error('序列不足');
+      return r;
+    } catch (err) {
+      errors.push('CoinGecko：' + (err.message || err));
+      throw err;
+    }
+  };
+  // 先用币安代理（不受 CoinGecko 限流影响）；1.5 秒还没好或已失败，才同时问 CoinGecko，谁先好用谁
+  const main = fromProxy();
+  const backup = Promise.race([main.then(() => true, () => false), sleep(1500).then(() => false)])
+    .then((ok) => (ok ? main : fromCoinGecko()));
   try {
-    const proxied = await fetchUsdtDFromBinanceProxy(scaleTo);
-    if (proxied['1h'] || proxied['15m']) return proxied;
-    out.error = '币安代理序列不足以计算 EMA';
-  } catch (err) {
-    out.error = '币安/Llama 代理失败：' + (err.message || err);
+    return await Promise.any([main, backup]);
+  } catch {
+    out.error = errors.join('；');
+    return out;
   }
-
-  // 次路径：CoinGecko 14 天市值（可能限流）
-  try {
-    const [t, b, e] = await Promise.all([
-      fetchCgMcaps('tether', 14),
-      fetchCgMcaps('bitcoin', 14),
-      fetchCgMcaps('ethereum', 14),
-    ]);
-    const k1h = toDominanceKlines(t, b, e, INTERVAL_MS['1h'], scaleTo);
-    const k15 = toDominanceKlines(t, b, e, INTERVAL_MS['15m'], scaleTo);
-    out['1h'] = buildUsdtDRow(k1h, '1h');
-    out['15m'] = buildUsdtDRow(k15, '15m');
-    out.meta.source = 'CoinGecko market_chart 14d';
-    out.meta.bars1h = k1h.length;
-    out.meta.bars15 = k15.length;
-    if (out['1h'] || out['15m']) out.error = '';
-  } catch (err) {
-    out.error = (out.error ? out.error + '；' : '') + 'CoinGecko：' + (err.message || err);
-  }
-  return out;
 }
 
 function boardHasClientRows(board) {
@@ -4092,12 +4104,18 @@ initValuescan({
 });
 initPicks(extraCoinDeps);
 // 让关注的币先读完，再查候选币；K 线各有保鲜期，每分钟跑一次只会重拉短周期
-setTimeout(() => pageJob('home', 60000, loadPicks), 6000);
+// 异动雷达也会提名，等它读完再开始；读得慢最多等 12 秒
+const picksFrom = Date.now();
+const picksTimer = setInterval(() => {
+  if (Date.now() - picksFrom < (overviewState.radar ? 5000 : 12000)) return;
+  clearInterval(picksTimer);
+  pageJob('home', 60000, loadPicks);
+}, 500);
 async function loadStudyForCards() {
   updateOverview({ study: await loadStudyReads(4 * 60000) });
   if (lastEmaBoard) renderEmaCards(lastEmaBoard);
 }
-setTimeout(() => { pageJob('home', 5 * 60000, loadStudyForCards); pageJob('coin', 5 * 60000, loadStudyForCards); }, 3000);
+setTimeout(() => { pageJob('home', 5 * 60000, loadStudyForCards); pageJob('coin', 5 * 60000, loadStudyForCards); }, 800);
 // 等异动页其他栏目先读完，避免同时挤币安限频
 setTimeout(() => pageJob('radar', 15 * 60000, loadPb80Record), 12000);
 setTimeout(() => pageJob('home', 15 * 60000, loadPb80Record), 45000);
