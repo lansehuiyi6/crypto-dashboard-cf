@@ -550,7 +550,7 @@ EWM 对齐 pandas `ewm(..., adjust=False)`，**与**上方「EMA 过滤」里 SM
 
 ## 24. 加载速度
 
-- `public/` 是源码；`npm run deploy` 会先跑 `scripts/build.mjs`，合并压缩到 `dist/`（不进 git）再上线。文件名带内容指纹，可以长期缓存。静态文件不再经过 Worker，只有 `/api/*` 经过。
+- `public/` 是源码；`npm run deploy` 会先跑 `scripts/build.mjs`，合并压缩到 `dist/`（不进 git）再上线。文件名带内容指纹，可以长期缓存。只有 `/api/*` 和 `/static/*` 经过 Worker；后者只对读到的文件设长期缓存，404 不缓存，否则刚发布时打开的人会一直打不开。
 - 雷达读过的 K 线和持仓量存在浏览器本机（Cache Storage，约 10 MB），再次打开只补新增的几根；隔了 90 根以上或接不上就整段重读。
 - 现货没有的币不再去问 `api.binance.com`，浏览器会干等 8 秒。
 - 币安合约接口每分钟限额 2400：首次完整打开约 1050。改并发前先量用量。

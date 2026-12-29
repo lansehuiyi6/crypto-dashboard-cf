@@ -400,13 +400,21 @@ async function handleApi(request, env, ctx) {
   return json({ error: 'Not Found' }, 404);
 }
 
+/** 文件名带指纹，读到了可以一直缓存；没读到（刚发布、节点还没同步）绝不能缓存 */
+export function staticCache(res) {
+  const out = new Response(res.body, res);
+  out.headers.set('Cache-Control', res.ok || res.status === 304 ? 'public, max-age=31536000, immutable' : 'no-store');
+  return out;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       return handleApi(request, env, ctx);
     }
-    return env.ASSETS.fetch(request);
+    const res = await env.ASSETS.fetch(request);
+    return url.pathname.startsWith('/static/') ? staticCache(res) : res;
   },
 
   // Worker 不自己扫（免费档 CPU 和子请求不够），只负责准时叫醒 GitHub Actions
