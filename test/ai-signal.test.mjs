@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAR, WARMUP, probability, signalFeatures, trackSignals } from '../public/ai-signal-core.js';
 import { FEATURES, TREES } from '../public/ai-signal-model.js';
-import { eventText } from '../public/ai-signal-live.js';
+import { eventText, statusHtml } from '../public/ai-signal-live.js';
 
 const bar = (i, c, buy = 0.5, q = 1e5) => ({ t: i * BAR, c, h: c * 1.001, l: c * 0.999, q, buy: q * buy });
 // 有一点起伏的平静行情，避免波动为 0
@@ -73,4 +73,12 @@ test('文字写清价格和流入流出', () => {
   const x = eventText(tr, { kind: 'short-first', t: 0, price: 1, d24: 0.1, net1h: 2.5e6, net24h: -1.2e8 });
   assert.match(x.title, /^CHIP 合约资金出现短线异动/);
   assert.match(x.body, /1 小时净流入 \$250 万，24 小时净流出 \$1.20 亿/);
+});
+test('只有一轮的开头标还在追踪 / 已结束，结束的按结束价算', () => {
+  const text = (t, i = 0) => statusHtml(t, t.events[i]).replace(/<[^>]+>/g, '');
+  const [live] = run([100, 101, 102]);
+  assert.equal(text(live), '还在追踪 +2.0%');
+  const [done] = run([100, 99, 94, 120]);
+  assert.equal(text(done), '已结束 -6.0%');
+  assert.equal(text(done, done.events.length - 1), '');
 });
