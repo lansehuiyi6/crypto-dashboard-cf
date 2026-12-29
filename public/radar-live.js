@@ -3,9 +3,11 @@
  * 独立栏：不写进共振 / 开仓资格 / 通知。
  */
 import {
-  BAR_MS, TYPES, episodes, features, freshRecord, normalMove, parseBars, trackRecord,
+  BAR_MS, TYPES, adviceOf, episodes, features, freshRecord, normalMove, parseBars, trackRecord,
 } from './radar-core.js';
 import { pageJob } from './pages.js';
+import { backtestLine, backtestTag } from './backtest.js';
+import { stripHtml, watchStrips } from './tf-strip.js';
 import { updateOverview } from './overview.js';
 import { initReversal, updateReversal } from './reversal-live.js';
 import { initAiSignals, updateAiSignals } from './ai-signal-live.js';
@@ -115,18 +117,29 @@ function flags(ep) {
   return out;
 }
 
+const isOpen = (ep) => ep.plan?.state === 'open';
+const planName = (ep) => (ep.side > 0 ? '异动试多' : '异动试空');
+
+function adviceHtml(ep) {
+  const a = adviceOf(ep);
+  const p = ep.plan;
+  const line = p ? `<p class="radar-when">进场 ${esc(px(p.entry))} · 止损 ${esc(px(p.stop))} · ${p.state === 'open' ? `最晚 ${esc(clock(p.until))} 平掉` : `出场 ${esc(px(p.exit))}`} · 盈亏 <span class="${tone(p.move)}">${pct(p.move)}</span></p>` : '';
+  return `<p class="radar-advice"><strong>建议</strong><span class="strategy-tag ${a.dir || 'watch'}">${esc(a.text)}</span>${p ? backtestTag(planName(ep)) : ''}<span>${esc(a.why)}</span></p>${line}`;
+}
+
 function rowHtml(ep) {
   const type = TYPES[ep.type];
-  const cls = ep.side > 0 ? 'long' : ep.side < 0 ? 'short' : 'watch';
   const fl = (ep.fresh ? '<span class="radar-flag is-fresh" title="BTC 没有同向带动，同方向的主动单也是刚开始">独立启动</span>' : '')
     + flags(ep).map(([t, tip]) => `<span class="radar-flag" title="${esc(tip)}">${esc(t)}</span>`).join('');
   return `<article class="radar-row${ep.active ? ' is-active' : ''}">
     <div class="radar-row-h">
       <a class="radar-sym" href="https://www.binance.com/zh-CN/futures/${esc(ep.symbol)}" target="_blank" rel="noopener">${esc(coinOf(ep.symbol))}</a>
-      <span class="strategy-tag ${cls}" title="${esc(type.text)}">${type.label}${ep.strong ? ' · 强' : ''}</span>
+      <span class="strategy-tag watch" title="${esc(type.text)}">${type.label}${ep.strong ? ' · 强' : ''}</span>
       ${ep.hits > 1 ? `<span class="radar-hits" title="这一段里反复触发的次数">×${ep.hits}</span>` : ''}
       <span class="radar-now ${tone(ep.now)}" title="现价相对首次触发价">${pct(ep.now)}</span>
     </div>
+    ${adviceHtml(ep)}
+    ${stripHtml(ep.symbol)}
     <p class="radar-when">首次 ${esc(clock(ep.t))}（${esc(ago(ep.t))}）@ ${esc(px(ep.price))} · 之后最高 ${pct(ep.maxUp)} / 最低 ${pct(ep.maxDn)}</p>
     <p class="radar-meter">触发时 1h：价 ${pct(ep.r4)} · 成交 ${ep.rv.toFixed(1)}× · 主动净买 ${usd(ep.net)} · 持仓 ${pct(ep.o4)}</p>
     ${fl ? `<div class="radar-flags">${fl}</div>` : ''}
@@ -150,7 +163,7 @@ function overlapHtml() {
     const side = ep.side > 0 ? 'long' : ep.side < 0 ? 'short' : '';
     const match = !side ? '雷达没有方向' : side === g.dir ? '方向相同' : '方向相反';
     const first = r.at > 0 && Math.abs(ep.t - r.at) > BAR_MS ? (ep.t < r.at ? '雷达先出现' : 'ValueScan 先出现') : '几乎同时';
-    return `<li><strong>${esc(r.coin)}</strong><span class="strategy-tag ${side || 'watch'}">${TYPES[ep.type].label}</span>
+    return `<li><strong>${esc(r.coin)}</strong><span class="strategy-tag watch">${TYPES[ep.type].label}</span>
       <span>雷达 ${esc(ago(ep.t))}</span><span>ValueScan ${esc(g.name)} ${r.at > 0 ? esc(ago(r.at)) : ''}</span><small>${match} · ${first}</small></li>`;
   }).join('');
   return `<div class="radar-both"><h3>和 ValueScan 重复的币 <small>${rows.length} 个</small></h3><ul>${items}</ul>${note}</div>`;
@@ -174,21 +187,25 @@ function recordHtml() {
 function paint() {
   const list = $('radarList');
   if (!list) return;
-  const recent = state.eps.filter((e) => Date.now() - e.lastT < SHOW_MS && (!state.strong || e.strong));
-  const count = (k) => (k === 'all' ? recent.length : recent.filter((e) => e.type === k).length);
-  $('radarTabs').innerHTML = [['all', '全部'], ...Object.entries(TYPES).map(([k, v]) => [k, v.label])]
+  const recent = state.eps.filter((e) => Date.now() - e.lastT < SHOW_MS && (!state.strong || e.strong || e.plan));
+  // 有单子的不管强弱都列；试多 / 试空只数还没结束的
+  const match = (e, k) => k === 'all' || (k === 'go_long' ? isOpen(e) && e.side > 0 : k === 'go_short' ? isOpen(e) && e.side < 0 : e.type === k);
+  const count = (k) => recent.filter((e) => match(e, k)).length;
+  $('radarTabs').innerHTML = [['all', '全部'], ['go_long', '试多'], ['go_short', '试空'], ...Object.entries(TYPES).map(([k, v]) => [k, v.label])]
     .map(([k, label]) => `<button type="button" class="tab-btn${state.filter === k ? ' active' : ''}" data-radar="${k}">${label} ${count(k)}</button>`)
-    .join('') + `<button type="button" class="tab-btn${state.strong ? ' active' : ''}" data-radar-strong>只看强</button>`;
+    .join('') + `<button type="button" class="tab-btn${state.strong ? ' active' : ''}" data-radar-strong title="有试多 / 试空的始终显示">只看强</button>`;
   const shown = recent
-    .filter((e) => state.filter === 'all' || e.type === state.filter)
-    .sort((a, b) => b.active - a.active || b.fresh - a.fresh || b.t - a.t);
-  const act = shown.filter((e) => e.active);
-  const old = shown.filter((e) => !e.active);
+    .filter((e) => match(e, state.filter))
+    .sort((a, b) => adviceOf(b).go - adviceOf(a).go || isOpen(b) - isOpen(a) || b.active - a.active || b.fresh - a.fresh || b.t - a.t);
+  const act = shown.filter((e) => e.active || isOpen(e));
+  const old = shown.filter((e) => !e.active && !isOpen(e));
   list.innerHTML = `
     <div class="panel"><div class="panel-header"><h2>进行中</h2><span class="panel-count">${act.length}</span></div>
-      <div class="panel-body">${act.map(rowHtml).join('') || '<div class="empty">最近 4 小时没有触发</div>'}</div></div>
+      <div class="panel-body">${act.map(rowHtml).join('') || `<div class="empty">${state.filter.startsWith('go_') ? '现在没有符合的币' : '最近 4 小时没有触发'}</div>`}</div></div>
     <div class="panel"><div class="panel-header"><h2>24 小时内已过</h2><span class="panel-count">${old.length}</span></div>
       <div class="panel-body">${old.map(rowHtml).join('') || '<div class="empty">没有</div>'}</div></div>`;
+  $('radarStats').textContent = `试多：${backtestLine('异动试多')}。试空：${backtestLine('异动试空')}。`;
+  watchStrips('radarList');
   $('radarBoth').innerHTML = overlapHtml();
   $('radarRecord').innerHTML = recordHtml();
   updateOverview({ radar: state.eps });

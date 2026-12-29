@@ -8,7 +8,7 @@
  *   oi    1h 持仓变化 ÷ 该币自己前 2 天的 1h 持仓变化幅度
  * 阈值都相对该币自己，所以大币小币用同一套。
  *
- * 只描述「发生了什么」，不是开仓方向。2026-11-25 ~ 12-24、成交额前 80 的回测里，
+ * 五类名字只描述「发生了什么」，不是开仓方向；明确的建议由 adviceOf 给，依据见第 22 节。2026-11-25 ~ 12-24、成交额前 80 的回测里，
  * 触发后 4 小时波动中位数约为平时的 1.4~1.9 倍（强档 1.5~2.3 倍），但顺方向的比例只有 40%~54%。见 docs/STRATEGIES.md 第 9 节。
  */
 
@@ -26,6 +26,11 @@ export const STRONG = { rvol: 3.5, flow: 2, oi: 2, move: 2 };
 export const W4 = 16;          // 4 小时
 export const BTC_SAME = 0.003; // BTC 4 小时同向走了 0.3% 以上，算跟随大盘
 export const LATE_FLOW = 1.5;  // 同向主动净买已持续 4 小时，算已经走了一段
+
+// 只有「独立启动」的增仓上攻 / 下杀有单子：下一根开盘进，3 倍 1 小时波动止损，最多拿 12 小时
+export const PLAN_STOP = 3;
+export const PLAN_HOLD = 48;
+export const ENTER_MS = W * BAR_MS; // 触发 1 小时后再进，检验里优势不再明显
 
 export const TYPES = {
   up_open: { label: '增仓上攻', side: 1, text: '放量上涨，主动买盘占优，持仓同步增加，是新资金在推。' },
@@ -154,7 +159,7 @@ export function episodes(symbol, bars, feats, btcFeat = null) {
     const withBtc = !!(btc && side && symbol !== 'BTCUSDT' && btc.r16 * side > BTC_SAME);
     const late = !!(side && x.f4 != null && x.f4 * side > LATE_FLOW);
     const ep = {
-      symbol, type, side, strong, hits: 1,
+      symbol, type, side, strong, strong0: strong, hits: 1,
       i: x.i, lastHit: x.i, lastI: x.i,
       t: x.t, lastT: x.t,
       price: x.price, r4: x.r4, rv: x.rv, net: x.net, o4: x.o4, d24: x.d24, sigma: x.sigma,
@@ -178,9 +183,63 @@ export function episodes(symbol, bars, feats, btcFeat = null) {
     ep.maxUp = hi / ep.price - 1;
     ep.maxDn = lo / ep.price - 1;
     ep.active = last - ep.lastI < ACTIVE_BARS;
+    ep.plan = planOf(ep, bars);
     ep.after = ep.i + FOLLOW <= last ? bars[ep.i + FOLLOW].c / ep.price - 1 : null;
   }
   return list;
+}
+
+function planOf(ep, bars) {
+  if (!ep.fresh || (ep.type !== 'up_open' && ep.type !== 'dn_open')) return null;
+  const { side, i } = ep;
+  const last = bars.length - 1;
+  const entry = bars[i + 1] ? bars[i + 1].o : ep.price;
+  const stop = entry * (1 - side * PLAN_STOP * ep.sigma);
+  const p = { entry, stop, state: 'open', until: ep.t + PLAN_HOLD * BAR_MS, exit: null };
+  for (let j = i + 1; j <= Math.min(i + PLAN_HOLD, last) && p.state === 'open'; j++) {
+    const b = bars[j];
+    if (side > 0 ? b.l <= stop : b.h >= stop) {
+      p.state = 'stop';
+      p.exit = side > 0 ? Math.min(b.o, stop) : Math.max(b.o, stop);
+    } else if (j === i + PLAN_HOLD) {
+      p.state = 'time';
+      p.exit = b.c;
+    }
+  }
+  p.move = side * ((p.exit ?? bars[last].c) / entry - 1);
+  return p;
+}
+
+/**
+ * 每条异动的明确建议。go=true 只在触发后 1 小时内；其余「不开 / 别追」都没有单子。
+ * @returns {{ text, dir, go, why }}
+ */
+export function adviceOf(ep, now = Date.now()) {
+  const w = ep.side > 0 ? '多' : '空';
+  const dir = ep.side > 0 ? 'long' : 'short';
+  if (ep.plan) {
+    if (ep.plan.state === 'stop') return { text: `试${w}已止损`, dir: '', go: false, why: '这一笔已经碰到止损，结束了。' };
+    if (ep.plan.state === 'time') return { text: `试${w}已到期`, dir: '', go: false, why: '已满 12 小时，按规则平掉。' };
+    if (now - ep.t <= ENTER_MS) return { text: `试${w}`, dir, go: true, why: `新仓位在推${ep.side > 0 ? '涨' : '跌'}，BTC 没有带动，刚开始。` };
+    return { text: `持${w}中，别再追`, dir, go: false, why: '触发已超过 1 小时，检验里这时再进没有明显优势。' };
+  }
+  if (ep.type === 'up_open') {
+    return ep.withBtc || ep.late
+      ? { text: '别追多', dir: '', go: false, why: `${ep.withBtc ? '是跟着 BTC 涨的' : '买盘已经持续 4 小时'}，检验里追进去约四分之三亏。也不要因此做空。` }
+      : { text: '不开', dir: '', go: false, why: '判断不了是不是独立启动。' };
+  }
+  if (ep.type === 'dn_open') {
+    return ep.withBtc
+      ? { text: '别追空', dir: '', go: false, why: '是跟着 BTC 跌的，检验里追空平均亏。' }
+      : { text: '不开', dir: '', go: false, why: ep.late ? '卖盘已经持续 4 小时，做多做空都没有优势。' : '判断不了是不是独立启动。' };
+  }
+  if (ep.type === 'up_cover') {
+    return ep.strong0
+      ? { text: '别追多', dir: '', go: false, why: '是空单平仓推上去的，检验里 12 小时后还涨的只有约四分之一。' }
+      : { text: '不开', dir: '', go: false, why: '是空单平仓推上去的，之后涨跌没有规律。' };
+  }
+  if (ep.type === 'dn_flush') return { text: '不开', dir: '', go: false, why: '是多单离场，检验里抄底和追空都没有稳定优势。' };
+  return { text: '不开，等方向', dir: '', go: false, why: '价格没动，检验里做多、做空、等突破再进都没有稳定优势。' };
 }
 
 function median(a) {

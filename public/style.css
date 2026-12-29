@@ -4198,3 +4198,13 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .stage-tabs { flex: 1 0 100%; }
 .stage-tabs summary { cursor: pointer; padding: 8px 0; font-size: 13px; }
 @media (max-width: 760px) { #signalTabs { flex-wrap: wrap; overflow-x: visible; } }
+
+/* 异动、反转每个币下面的小号多周期状态 */
+.tf-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 0; font-size: 12px; }
+.tf-cell { display: inline-flex; align-items: center; gap: 4px; }
+.tf-cell em { font-style: normal; color: var(--text-secondary); }
+.tf-strip .ov-chip { min-width: 0; padding: 0 5px; border-radius: 4px; font-size: 12px; line-height: 1.5; }
+.tf-strip small { font-size: 12px; color: var(--text-secondary); }
+.radar-row .radar-advice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--text-primary); }
+.radar-when .up { color: var(--rise); }
+.radar-when .down { color: var(--fall); }

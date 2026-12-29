@@ -1,6 +1,7 @@
 /** 「反转」页：15 分钟和 1 小时两套。K 线用异动雷达那一份，不另外请求币安。不进共振、开仓资格和通知 */
 import { ago, esc, pct, px, tone } from './overview.js';
 import { pageJob } from './pages.js';
+import { stripHtml, watchStrips } from './tf-strip.js';
 import { scanHourly, scanReversal } from './reversal-core.js';
 
 const DAY = 24 * 3600 * 1000;
@@ -21,6 +22,7 @@ function openRow(t, key, lines) {
   const twin = state[key === 'm15' ? 'h1' : 'm15'].some((x) => isOpen(x) && x.symbol === t.symbol && x.side === t.side);
   return `<article class="radar-row${fresh ? ' is-active' : ''}">
     <div class="radar-row-h">${link(t.symbol)}${tag(t.side, fresh ? `试${w} · 刚触发` : `持${w}中`)}${twin ? `<span class="radar-hits" title="检验里两个周期同向并没有更好">${key === 'm15' ? '1 小时' : '15 分钟'}也在</span>` : ''}<span class="radar-now ${tone(t.move)}" title="从进场价算的盈亏，没扣手续费">${pct(t.move * 100, 1)}</span></div>
+    ${stripHtml(t.symbol)}
     ${lines.map((l) => `<p class="radar-when">${l}</p>`).join('')}
   </article>`;
 }
@@ -33,8 +35,10 @@ const row1h = (t) => openRow(t, 'h1', [
 const doneRow = (t) => `<article class="radar-row"><div class="radar-row-h">${link(t.symbol)}${tag(t.side, t.side > 0 ? '做多' : '做空')}<span class="radar-hits">${END[t.state]}</span><span class="radar-now ${tone(t.move)}">${pct(t.move * 100, 1)}</span></div>
     <p class="radar-when">${esc(ago(t.at))}触发 · ${px(t.entry)} → ${px(t.exit)}</p></article>`;
 const watchRow = (w) => `<article class="radar-row"><div class="radar-row-h">${link(w.symbol)}${tag(w.side, w.side > 0 ? '等做多' : '等做空')}</div>
+    ${stripHtml(w.symbol)}
     <p class="radar-when">${w.side > 0 ? '空头' : '多头'}排列约 ${hours(w.ride)} 小时，EMA5 快碰到 EMA21，现价 ${px(w.price)}。还没触发</p></article>`;
 const boardRow = (b) => `<article class="radar-row"><div class="radar-row-h"><strong>${esc(b.symbol)}</strong>${tag(b.side, b.side > 0 ? '跌势反转' : '涨势反转')}<span class="radar-now ${tone(b.h24)}" title="24 小时涨跌">${Number.isFinite(b.h24) ? pct(b.h24, 1) : '--'}</span></div>
+    ${stripHtml(`${b.symbol}USDT`)}
     <p class="radar-when">约 ${b.agoH} 小时内触发 · 现价 ${px(b.price)}</p></article>`;
 
 const panel = (name, list, row, none) => `<div class="panel"><div class="panel-header"><h2>${name}</h2><span class="panel-count">${list.length}</span></div>
@@ -58,6 +62,8 @@ function paint() {
   const d1 = done('h1');
   $('emaRevBody').innerHTML = `<div class="rev-grid">${panel('符合条件，持有中', open('m15'), row15, '现在没有符合的币')}${panel('快要触发', watch, watchRow, '没有接近的币')}${panel(doneTitle('24 小时内已结束', d15), d15, doneRow, '没有')}</div>`;
   $('hourRevBody').innerHTML = `<div class="rev-grid">${panel('符合条件，持有中', open('h1'), row1h, '现在没有符合的币')}${panel('其他大市值币', board, boardRow, '没有')}${panel(doneTitle('近一天已结束', d1), d1, doneRow, '没有')}</div>`;
+  watchStrips('emaRevBody');
+  watchStrips('hourRevBody');
 }
 
 /** 雷达每轮读完后调用。byCoin: Map<symbol, bars> */

@@ -30,6 +30,7 @@ import { loadPb80Record } from './pb80-record.js';
 paintBacktestTags();
 import { loadHlSmartMoney } from './hl-live.js';
 import { initRadar, loadRadar } from './radar-live.js';
+import { initStrips } from './tf-strip.js';
 import { loadReversalBoard } from './reversal-live.js';
 import { refreshOnOpen } from './scan-live.js';
 import { loadTokenNotice } from './token-notice.js';
@@ -1313,6 +1314,22 @@ async function getKlinesInMemory(symbol, interval, force, limit) {
   const hit = memKlines.get(key);
   if (!force && hit && Date.now() - hit.at < klineFreshMs(interval)) return hit.data;
   const data = await withKlineNetSlot(() => fetchKlinesClient(symbol, interval, limit));
+  memKlines.set(key, { at: Date.now(), data });
+  return data;
+}
+
+/** 异动、反转两页的多周期小格：只认合约，不读现货，免得同名不同币；周线用不到就不拉 */
+async function getFuturesKlines(symbol, interval, force, limit) {
+  if (interval === '1w') throw new Error('不读周线');
+  const key = 'f:' + symbol + ':' + interval;
+  const hit = memKlines.get(key);
+  if (!force && hit && Date.now() - hit.at < klineFreshMs(interval)) return hit.data;
+  const data = await withKlineNetSlot(async () => {
+    const res = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=${limit}`, { signal: AbortSignal.timeout(8000) });
+    if (res.status === 429 || res.status === 418) noteKlineRateLimit(60000);
+    if (!res.ok) throw new Error('klines ' + res.status);
+    return res.json();
+  });
   memKlines.set(key, { at: Date.now(), data });
   return data;
 }
@@ -4055,6 +4072,7 @@ setInterval(loadTokenNotice, 30 * 60000);
 initEmaNotifyUi();
 initTempPairUi();
 initTradeAdviceUi();
+initStrips((board, coin, symbol) => fetchSymbolIntoBoard(board, coin, symbol, false, getFuturesKlines));
 initRadar();
 setPb80Repaint(() => {
   if (lastEmaBoard) renderEmaCards(lastEmaBoard);

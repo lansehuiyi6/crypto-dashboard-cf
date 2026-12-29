@@ -6,7 +6,7 @@ import { scanText } from './scan-live.js';
 import { backtestLine, backtestOf, backtestTag } from './backtest.js';
 import { evaluateTfForecast } from './ema-core.js';
 import { getPb80Read } from './pb80-live.js';
-import { TYPES } from './radar-core.js';
+import { TYPES, adviceOf } from './radar-core.js';
 import { trendLabel } from './trend-core.js';
 
 const COLS = [
@@ -421,10 +421,11 @@ function paintStudy(rows) {
 function paintRadar() {
   const box = $('ovRadar');
   if (!S.radar) { box.innerHTML = `<li class="ov-empty">${esc(S.radarNote || '还在扫描 80 个合约…')}</li>`; return; }
-  const list = S.radar.filter((e) => e.strong && Date.now() - e.lastT < 24 * 3600 * 1000)
-    .sort((a, b) => b.active - a.active || b.t - a.t).slice(0, 6);
+  const list = S.radar.filter((e) => (e.strong || e.plan?.state === 'open') && Date.now() - e.lastT < 24 * 3600 * 1000)
+    .sort((a, b) => adviceOf(b).go - adviceOf(a).go || b.active - a.active || b.t - a.t).slice(0, 6);
   box.innerHTML = list.map((e) => {
-    const info = [ago(e.t), `成交 ${e.rv.toFixed(1)} 倍`, Number.isFinite(e.o4) ? `持仓 ${pct(e.o4 * 100, 1)}` : '', e.withBtc ? '跟随大盘' : '']
+    const a = adviceOf(e);
+    const info = [a.dir ? `${a.text}（待观察）` : a.text, ago(e.t), `成交 ${e.rv.toFixed(1)} 倍`, Number.isFinite(e.o4) ? `持仓 ${pct(e.o4 * 100, 1)}` : '', e.withBtc ? '跟随大盘' : '']
       .filter(Boolean).join(' · ');
     return `<li><strong>${esc(e.symbol.replace(/USDT$/, ''))}</strong><span>${esc(TYPES[e.type].label)}</span><small>${esc(info)}</small><span class="ov-after"><small>触发后</small><strong class="${tone(e.now)}">${pct(e.now * 100, 1)}</strong></span></li>`;
   }).join('') || '<li class="ov-empty">24 小时内没有强异动</li>';

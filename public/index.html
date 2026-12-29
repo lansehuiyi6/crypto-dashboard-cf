@@ -82,7 +82,7 @@
 
       <div class="ov-two">
         <section class="ov-block">
-          <div class="ov-h"><h2>正在异动</h2><span>提示波动会变大，不代表方向</span><a class="ov-more" href="#radar">全部异动</a></div>
+          <div class="ov-h"><h2>正在异动</h2><span>多数只说明波动会变大；试多 / 试空是待观察信号</span><a class="ov-more" href="#radar">全部异动</a></div>
           <ul class="ov-list ov-radar" id="ovRadar"></ul>
         </section>
         <section class="ov-block">
@@ -105,13 +105,16 @@
         <h2>异动雷达 · 币安 U 本位</h2>
         <span class="ema-badge" id="radarBadge">等待加载</span>
       </div>
-      <p class="ema-board-lead">成交额前 80 的合约，每根 15 分钟 K 收盘后，看最近 1 小时的价格、成交额、主动买卖和持仓是否同时偏离这个币自己的常态。重点看「首次触发」之后走了多少。它告诉你哪里有事发生，不告诉你该做多还是做空。</p>
+      <p class="ema-board-lead">成交额前 80 的合约，每根 15 分钟 K 收盘后，看最近 1 小时的价格、成交额、主动买卖和持仓是否同时偏离这个币自己的常态。重点看「首次触发」之后走了多少。每条都写明建议：<strong>试多 / 试空</strong>、<strong>别追</strong>或<strong>不开</strong>。</p>
+      <p class="bt-line" id="radarStats"></p>
       <details class="ema-board-help">
         <summary>怎么读</summary>
         <div class="ema-board-desc">
+          <p><strong>建议怎么来的：</strong>只有「独立启动」的增仓上攻给试多、增仓下杀给试空，触发后 1 小时内有效，止损是 3 倍 1 小时波动，最多拿 12 小时。空头回补、多头平仓、增仓蓄势在检验里都没有稳定方向，所以写不开，不硬给方向。</p>
+          <p><strong>小格子：</strong>和首页同一套多周期读法，「等多 / 偏多」表示有倾向但条件没齐。只作参考：检验里 1 小时和 4 小时同向的异动并没有明显更好。</p>
           <p><strong>增仓上攻 / 增仓下杀：</strong>放量、主动单同向、持仓增加，是新仓位在推。<strong>空头回补 / 多头平仓：</strong>放量但持仓下降，是旧仓位在离场。<strong>增仓蓄势：</strong>价格没动，持仓和主动单先动了。</p>
           <p><strong>独立启动：</strong>BTC 最近 4 小时没有同向带动，同方向的主动单也是刚开始，排在前面。<strong>跟随大盘：</strong>BTC 最近 4 小时同向走了 0.3% 以上。<strong>买盘 / 卖盘已持续：</strong>触发前已经走了一段。<strong>触发前已大涨：</strong>触发时 24h 已涨超 15%。</p>
-          <p>用 2026-11-25 到 12-24 的数据回测：触发后 4 小时的波动，各类中位数约为平时的 1.4 到 1.9 倍，标「强」的约 1.5 到 2.3 倍；价格继续顺着触发方向走的比例只有四到五成多。所以用来选盯哪个币，进场仍看「单币详情」里的策略卡。上涨类异动里，「跟随大盘且买盘已持续」的 4 小时后继续涨只占 34%，「独立启动」约 51%：前者别追，后者也只是接近五五开。默认只列「强」，点一下可看全部。</p>
+          <p>用 2026-11-25 到 12-24 的数据回测：触发后 4 小时的波动，各类中位数约为平时的 1.4 到 1.9 倍，标「强」的约 1.5 到 2.3 倍；价格继续顺着触发方向走的比例只有四到五成多。上涨类异动里，「跟随大盘且买盘已持续」的 4 小时后继续涨只占 34%，「独立启动」约 51%：前者别追，后者也只是接近五五开。默认只列「强」，点一下可看全部。</p>
         </div>
       </details>
       <div class="signal-tabs" id="radarTabs"></div>
@@ -208,7 +211,7 @@
     <div class="page" data-page="reversal">
       <div class="section-kicker">独立页 · 不写进共振、开仓资格和通知</div>
       <div class="ema-board-title-row"><h2>反转扫描</h2></div>
-      <p class="ema-board-lead">涨了很久转弱就试空，跌了很久转强就试多。同一批成交额前 80 的合约，分 15 分钟和 1 小时两套看。都是逆势单，仓位要轻。两个周期同向在检验里并没有更好，别因此加仓。</p>
+      <p class="ema-board-lead">涨了很久转弱就试空，跌了很久转强就试多。同一批成交额前 80 的合约，分 15 分钟和 1 小时两套看。都是逆势单，仓位要轻。两个周期同向在检验里并没有更好，别因此加仓。每个币下面的小格子和首页同一套读法，只作参考。</p>
       <div class="signal-tabs" id="revTabs"></div>
 
       <section class="rev-section" id="emaRevSection">
