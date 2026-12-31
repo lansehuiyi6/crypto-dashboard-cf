@@ -34,3 +34,21 @@ test('合并：同一根用新的，补在前面的也排好', () => {
 test('小数位跟着价格走', () => {
   assert.deepEqual([51000, 1646, 4.4, 0.06317, 0.004012].map(digitsOf), [0, 1, 4, 6, 7]);
 });
+
+test('布林线：中轨是均价，上下轨对称；不够 20 根不画', async () => {
+  const { bollOf } = await import('../public/sr-core.js');
+  const c = Array.from({ length: 30 }, (_, i) => 100 + (i % 2));
+  const { mid, up, low } = bollOf(c);
+  assert.ok(Number.isNaN(mid[18]) && mid[19] === 100.5);
+  assert.ok(Math.abs(up[25] - 101.5) < 1e-9 && Math.abs(low[25] - 99.5) < 1e-9);
+});
+test('压力 / 支撑：反复到过的高低点合成一条，现价上方是压力、下方是支撑', async () => {
+  const { srLevels } = await import('../public/sr-core.js');
+  const bars = Array.from({ length: 205 }, (_, i) => { const c = 100 + 5 * Math.sin((i * Math.PI) / 20); return { t: i, o: c, h: c + 0.2, l: c - 0.2, c }; });
+  const r = srLevels(bars);
+  const up = r.find((x) => x.side > 0);
+  const dn = r.find((x) => x.side < 0);
+  assert.ok(Math.abs(up.price - 105.2) < 0.1 && up.n >= 4);
+  assert.ok(Math.abs(dn.price - 94.8) < 0.1 && dn.n >= 4);
+  assert.deepEqual(srLevels(bars.slice(0, 40)), []);
+});

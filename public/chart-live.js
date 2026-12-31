@@ -1,12 +1,16 @@
 /** 单币页 K 线图：TradingView 开源图表库 + 币安合约 K 线，指标自己算。看得见时每 5 秒更新最后一根 */
 import { EMAS, digitsOf, indicatorsOf, mergeBars } from './chart-core.js';
+import { srLevels } from './sr-core.js';
 
 const TFS = [['1m', '1 分钟', 6e4], ['5m', '5 分钟', 3e5], ['15m', '15 分钟', 9e5], ['1h', '1 小时', 36e5], ['4h', '4 小时', 144e5], ['1d', '1 天', 864e5], ['1w', '1 周', 6048e5]];
-const PARTS = [['ema', 'EMA'], ['macd', 'MACD'], ['kdj', 'KDJ'], ['rsi', 'RSI']];
+const PARTS = [['ema', 'EMA'], ['boll', '布林线'], ['sr', '压力 / 支撑'], ['macd', 'MACD'], ['kdj', 'KDJ'], ['rsi', 'RSI']];
 const LS = 'cd:chart';
 const N = 499;
 const MAX = 3000;
 const ZONE = 8 * 3600; // 图表库只认 UTC，时间整体加 8 小时就是北京时间，日期分界也对
+const ON_MAIN = ['ema', 'boll', 'sr']; // 画在 K 线上的，其余各占一格
+const BOLL = '#8b949e';
+const SR = { 1: ['#f0883e', '压力'], '-1': ['#39c5cf', '支撑'] }; // 不用红绿，免得和涨跌混
 const LINES = ['#e3b341', '#58a6ff', '#bc8cff'];
 const $ = (id) => document.getElementById(id);
 
@@ -14,7 +18,7 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem(LS)) || {}; 
 const st = {
   symbol: '', tf: TFS.some(([k]) => k === saved.tf) ? saved.tf : '15m',
   on: Object.fromEntries(PARTS.map(([k]) => [k, saved.on?.[k] !== false])),
-  bars: [], ind: null, seen: false, ended: false, turn: 0, older: false, at: null, // at：鼠标指着的那根
+  bars: [], ind: null, sr: [], seen: false, ended: false, turn: 0, older: false, at: null, // at：鼠标指着的那根
 };
 let lib = null;
 let ui = null; // { chart, main, set:[[series, 取值]] }
@@ -37,7 +41,7 @@ function build() {
   drop();
   const box = $('coinChart');
   const [rise, fall] = [css('--rise'), css('--fall')];
-  const panes = PARTS.filter(([k]) => k !== 'ema' && st.on[k]).map(([k]) => k);
+  const panes = PARTS.filter(([k]) => !ON_MAIN.includes(k) && st.on[k]).map(([k]) => k);
   box.style.height = `${340 + panes.length * 105}px`;
   const digits = digitsOf(st.bars.at(-1).c);
   const price = { type: 'price', precision: digits, minMove: 1 / 10 ** digits };
@@ -57,6 +61,7 @@ function build() {
   const set = [];
   const line = (color, pane, get, opt = {}) => set.push([chart.addSeries(lib.LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...opt }, pane), get]);
   if (st.on.ema) EMAS.forEach((_, i) => line(LINES[i], 0, (d) => d.ema[i], { priceFormat: price }));
+  if (st.on.boll) ['up', 'mid', 'low'].forEach((x) => line(BOLL, 0, (d) => d.boll[x], { priceFormat: price, lineStyle: x === 'mid' ? 2 : 0 }));
   panes.forEach((k, i) => {
     const p = i + 1;
     if (k === 'macd') {
@@ -73,7 +78,7 @@ function build() {
     }
   });
   chart.panes().forEach((p, i) => p.setStretchFactor(i ? 1 : 3.2));
-  ui = { chart, main, set };
+  ui = { chart, main, set, sr: [], srKey: '' };
   chart.subscribeCrosshairMove((e) => { st.at = e.point && e.time != null ? e.time : null; legend(); });
   chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 15) loadOlder(); });
   fill();
@@ -88,7 +93,20 @@ function fill() {
     const v = get(st.ind);
     series.setData(time.map((t, i) => (Number.isFinite(v[i]) ? { time: t, value: v[i], ...(color ? { color: color(v[i]) } : {}) } : { time: t })));
   }
+  drawSr();
   legend();
+}
+
+/** 压力 / 支撑只看已收盘的 K 线，收一根才重算 */
+function drawSr() {
+  if (!st.on.sr) return;
+  const closed = st.bars.slice(0, -1);
+  const key = `${closed.length}|${closed.at(-1)?.t}`;
+  if (key === ui.srKey) return;
+  ui.srKey = key;
+  ui.sr.forEach((x) => ui.main.removePriceLine(x));
+  st.sr = srLevels(closed);
+  ui.sr = st.sr.map((x) => ui.main.createPriceLine({ price: x.price, color: SR[x.side][0], lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `${SR[x.side][1]} ${x.n} 次` }));
 }
 
 /** 上方那几行读数：鼠标指着哪根就显示哪根，平时是最新一根 */
@@ -100,9 +118,11 @@ function legend() {
   const n = digitsOf(b.c);
   const f = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '--');
   const one = (name, v, d, color) => `<span style="color:${color}">${name} ${f(v, d)}</span>`;
-  const { ema, macd, kdj, rsi } = st.ind;
+  const { ema, macd, kdj, rsi, boll } = st.ind;
   const rows = [`开 ${f(b.o, n)}　高 ${f(b.h, n)}　低 ${f(b.l, n)}　收 ${f(b.c, n)}　<span class="${b.c >= b.o ? 'is-rise' : 'is-fall'}">${b.c >= b.o ? '+' : ''}${((b.c / b.o - 1) * 100).toFixed(2)}%</span>`];
   if (st.on.ema) rows.push(EMAS.map((x, k) => one(`EMA${x}`, ema[k][i], n, LINES[k])).join(''));
+  if (st.on.boll) rows.push(one('布林 上', boll.up[i], n, BOLL) + one('中', boll.mid[i], n, BOLL) + one('下', boll.low[i], n, BOLL));
+  if (st.on.sr) rows.push(st.sr.length ? [...st.sr].sort((a, c) => c.price - a.price).map((x) => one(SR[x.side][1], x.price, n, SR[x.side][0])).join('') : '<span>附近没有压力 / 支撑</span>');
   if (st.on.macd) rows.push(one('MACD 快线', macd.dif[i], n + 1, LINES[0]) + one('慢线', macd.dea[i], n + 1, LINES[1]) + `<span>柱 ${f(macd.hist[i], n + 1)}</span>`);
   if (st.on.kdj) rows.push(['k', 'd', 'j'].map((x, k) => one(x.toUpperCase(), kdj[x][i], 1, LINES[k])).join(''));
   if (st.on.rsi) rows.push(one('RSI14', rsi[i], 1, LINES[2]));

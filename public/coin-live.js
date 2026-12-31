@@ -3,6 +3,7 @@ import { initChart, showChart } from './chart-live.js';
 import { contractInfo } from './fapi-shared.js';
 import { ago, esc, overviewState, pct, px } from './overview.js';
 import { LABELS, rate } from './rating-core.js';
+import { liqLevels } from './liq-core.js';
 import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, shortRanges, sideText } from './coin-core.js';
 import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
 import { eventHtml } from './ai-signal-live.js';
@@ -36,13 +37,14 @@ async function read(symbol) {
   // 先读一个，没有这个合约就不再发其他请求
   const h1 = await kl('1h', 499);
   const ratio = (name, pick) => quiet(get(`/futures/data/${name}?symbol=${encodeURIComponent(symbol)}&period=1h&limit=26`).then((a) => a.map((x) => ({ t: x.timestamp, v: +x[pick] })).filter((x) => Number.isFinite(x.v))));
-  const [h4, d1, m15, prem, past, topPos, topAcc, all, taker, oi] = await Promise.all([
+  const [h4, d1, m15, prem, past, topPos, topAcc, all, taker, oi, oi15] = await Promise.all([
     quiet(kl('4h', 499)), quiet(kl('1d', 499)), quiet(kl('15m', KLINES)),
     quiet(get(`/fapi/v1/premiumIndex?symbol=${encodeURIComponent(symbol)}`)),
     quiet(get(`/fapi/v1/fundingRate?symbol=${encodeURIComponent(symbol)}&limit=2`)),
     ratio('topLongShortPositionRatio', 'longAccount'), ratio('topLongShortAccountRatio', 'longAccount'),
     ratio('globalLongShortAccountRatio', 'longAccount'), ratio('takerlongshortRatio', 'buySellRatio'),
     ratio('openInterestHist', 'sumOpenInterest'),
+    quiet(get(`/futures/data/openInterestHist?symbol=${encodeURIComponent(symbol)}&period=15m&limit=500`)),
   ]);
   const hours = past && past.length === 2 ? Math.min(8, Math.max(1, Math.round((past[1].fundingTime - past[0].fundingTime) / HOUR))) : 8;
   const bars = { '1h': toBars(h1), '4h': h4 && toBars(h4), '1d': d1 && toBars(d1) };
@@ -55,6 +57,7 @@ async function read(symbol) {
     ratings: Object.fromEntries(LONG.map((t) => [t.tf, bars[t.tf] ? rate(bars[t.tf]) : null])),
     ranges: ranges(bars['1h'].map((b) => b.c)),
     rows: positionRows({ funding: prem && prem.nextFundingTime > 0 ? { rate: +prem.lastFundingRate, hours } : null, topPos, topAcc, all, taker, oi }),
+    liq: m && oi15 ? liqLevels(m, oi15.map((x) => ({ t: x.timestamp, v: +x.sumOpenInterest }))) : null,
     crowd: crowdNote(topPos, all),
     tracks: feats && trackSignals(symbol, m, feats),
     like: feats && probability(feats.at(-1)),
@@ -124,6 +127,33 @@ function positionHtml(d) {
     </div></details>`;
 }
 
+const usd = (v) => (v >= 1e8 ? `$${(v / 1e8).toFixed(2)} 亿` : `$${Math.max(1, Math.round(v / 1e4)).toLocaleString('en-US')} 万`);
+function liqHtml(d) {
+  const L = d.liq;
+  const max = L ? Math.max(...[...L.up.list, ...L.down.list].map((x) => x.usd), 1) : 1;
+  const side = (g, name, who) => `<div><h3>${name} <small>${who}</small></h3>${g.list.length
+    ? `<ul class="co-liq">${g.list.map((x) => `<li><strong>${px(x.price)}</strong><span>${pct(x.dist, 1)}</span><i aria-hidden="true"><b style="width:${((x.usd / max) * 100).toFixed(0)}%"></b></i><small>约 ${usd(x.usd)}</small></li>`).join('')}</ul>` : '<p class="radar-when">附近没有明显的密集区。</p>'}</div>`;
+  const hl = overviewState.hl;
+  const kilo = /^1000/.test(now.coin); // Hyperliquid 的 kPEPE 就是币安的 1000PEPE
+  const real = d.price > 0 && hl && Array.isArray(hl.liqs) ? hl.liqs.filter((x) => x.c === now.coin || (kilo && x.c === `k${now.coin.slice(4)}`))
+    .map((x) => ({ ...x, dist: (x.p / d.price - 1) * 100 }))
+    // 已经被价格越过的，是快照之后的变化，不再列
+    .filter((x) => (x.s > 0 ? x.dist < 0 : x.dist > 0)) : null;
+  const near = (s) => real.filter((x) => x.s === s).sort((a, b) => Math.abs(a.dist) - Math.abs(b.dist)).slice(0, 3)
+    .map((x) => `<li><strong>${px(x.p)}</strong><span>${pct(x.dist, 1)}</span><small>${s > 0 ? '多单' : '空单'} ${usd(x.u)}</small></li>`).join('');
+  return `${L ? `<div class="co-liqs">${side(L.down, '下方', '跌到这里，多单容易爆仓')}${side(L.up, '上方', '涨到这里，空单容易爆仓')}</div>
+    <p class="radar-when">只列现价上下 ${L.far.toFixed(0)}% 以内。这是推算的，不是交易所公布的：用近 5 天币安持仓增加时的价格，按 10～100 倍杠杆推出爆仓价。金额主要看相对大小。</p>`
+    : '<p class="radar-when">持仓数据没读到，或上线不满 2 天，算不了。</p>'}
+    <h3>大户的真实爆仓价 <small>Hyperliquid 盈利榜前 300 名，现价上下约 25% 以内</small></h3>
+    ${real == null ? '<p class="radar-when">等下一次每小时扫描。</p>' : real.length ? `<ul class="co-liq is-real">${near(1)}${near(-1)}</ul><p class="radar-when">约每小时更新。他们加减仓或补保证金后，价格会变。</p>` : '<p class="radar-when">这个币附近现在没有。多数大户杠杆低，爆仓价离现价很远。</p>'}
+    <details class="ema-board-help" data-co-open="liq"><summary>能不能用来开单</summary><div class="ema-board-desc">
+      <p><strong>不会把价格吸过去：</strong>用 16 个币 120 天检验，24 小时内碰到最密的那个点的占 35.1%，碰到反方向同样距离的点也是 35.1%。</p>
+      <p><strong>看不出涨跌：</strong>上方清算明显更多时，之后 24 小时上涨的占 42.6%，下方更多时占 48.6%，平时 45.8%，差别都在误差范围内。</p>
+      <p><strong>碰到以后也没有规律：</strong>之后 1 小时继续走还是回头，平均差不到 0.1%。</p>
+      <p>可以用来提醒自己：止损别正好放在密集区上，那里可能突然加速、滑点变大。这一点没有单独检验。</p>
+    </div></details>`;
+}
+
 function aiHtml(d) {
   if (!d.tracks) return `<p class="radar-when">${d.noAi}</p>`;
   const live = d.tracks.find((t) => !t.end);
@@ -150,7 +180,7 @@ export function paintCoin() {
   $('coinOut').innerHTML = hit && hit.none ? '' : [['币安合约', `https://www.binance.com/zh-CN/futures/${s}`], ['TradingView 图表', `https://www.tradingview.com/chart/?symbol=BINANCE:${s}.P`], ['ValueScan', 'https://www.valuescan.io/AIGEMs']]
     .map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join('');
   const badge = $('coinTopBadge');
-  const parts = [['coinOutlook', outlookHtml], ['coinPosition', positionHtml], ['coinAi', aiHtml]];
+  const parts = [['coinOutlook', outlookHtml], ['coinPosition', positionHtml], ['coinAi', aiHtml], ['coinLiq', liqHtml]];
   if (!hit || !hit.at) {
     badge.textContent = hit && hit.error ? '没读到' : '正在读…';
     for (const [id] of parts) $(id).innerHTML = `<p class="radar-when">${hit && hit.error ? esc(hit.error) : '正在读…'}</p>`;

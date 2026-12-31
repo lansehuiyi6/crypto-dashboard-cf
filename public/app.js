@@ -2017,16 +2017,16 @@ function utHtml(ut) {
   const cls = ut.buyEvent || (ut.dir === 'long' && !ut.sellEvent)
     ? 'long'
     : ut.sellEvent || ut.dir === 'short' ? 'short' : 'watch';
-  let tag = 'UT平';
-  if (ut.buyEvent) tag = 'UT上穿';
-  else if (ut.sellEvent) tag = 'UT下穿';
-  else if (ut.dir === 'long') tag = 'UT多';
-  else if (ut.dir === 'short') tag = 'UT空';
+  let tag = '还没方向';
+  if (ut.buyEvent) tag = '刚上穿止损线';
+  else if (ut.sellEvent) tag = '刚下穿止损线';
+  else if (ut.dir === 'long') tag = '在止损线上方';
+  else if (ut.dir === 'short') tag = '在止损线下方';
   const stop = ut.stopText || srPx(ut.stop);
   const ago = Number.isFinite(ut.lastFlipAgo) && !ut.buyEvent && !ut.sellEvent
     ? `上次${ut.lastFlip === 'buy' ? '上穿' : '下穿'} ${ut.lastFlipAgo} 根前`
     : '';
-  return `<span class="strategy-tag ${cls}" title="${escAttr(ago)}">${tag}</span><span class="ema-meta">止损 ${stop}</span>`;
+  return `<span class="strategy-tag ${cls}" title="${escAttr(`UT Bot 跟踪止损线：在上方算偏多，在下方算偏空${ago ? `。${ago}` : ''}`)}">${tag}</span><span class="ema-meta">止损线 ${stop}</span>`;
 }
 
 function renderEmaTfCol(tf, row) {

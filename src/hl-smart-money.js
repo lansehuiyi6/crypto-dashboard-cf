@@ -148,6 +148,7 @@ function parsePositions(state) {
       entry: num(p.entryPx) || null,
       uPnl: num(p.unrealizedPnl),
       lev: num(p.leverage?.value) || null,
+      liq: num(p.liquidationPx) || null,
     });
   }
   return out;
@@ -495,6 +496,19 @@ export function capHourly(events, maxPerHour = MAX_PER_HOUR, keepMs = EVENT_KEEP
   return kept.slice(0, 24);
 }
 
+/** 大户离现价 25% 以内的真实爆仓价，不带地址。价格会随他们加减仓和补保证金变 */
+export function liqList(whales) {
+  const out = [];
+  for (const w of whales) {
+    for (const p of w.positions || []) {
+      const mark = p.usd / Math.abs(p.szi);
+      if (!(p.liq > 0) || p.usd < 1e5 || Math.abs(p.liq / mark - 1) > 0.25) continue;
+      out.push({ c: p.coin, s: p.side === 'long' ? 1 : -1, u: Math.round(p.usd), p: p.liq });
+    }
+  }
+  return out.sort((a, b) => b.u - a.u).slice(0, 400);
+}
+
 function compactPosMap(whales) {
   const map = {};
   for (const w of whales) {
@@ -567,6 +581,7 @@ export async function buildHlSmartMoney({ previous = null } = {}) {
     scale,
     events: publicEvents(merged),
     posMap: compactPosMap(whales),
+    liqs: liqList(whales),
     error: '',
   };
 }

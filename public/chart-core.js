@@ -1,5 +1,6 @@
 /** 单币页 K 线图用的指标（纯计算）。bars: [{t,o,h,l,c}]，从旧到新 */
 import { ema, rsi } from './rating-core.js';
+import { bollOf } from './sr-core.js';
 
 export const EMAS = [7, 21, 56]; // 和站内其他地方同一组
 
@@ -32,7 +33,7 @@ export function kdjOf(bars, n = 9) {
 
 export function indicatorsOf(bars) {
   const c = Float64Array.from(bars, (b) => b.c);
-  return { ema: EMAS.map((n) => ema(c, n)), macd: macdOf(c), rsi: rsi(c, 14), kdj: kdjOf(bars) };
+  return { ema: EMAS.map((n) => ema(c, n)), macd: macdOf(c), rsi: rsi(c, 14), boll: bollOf(c), kdj: kdjOf(bars) };
 }
 
 /** 合并新旧 K 线：同一根用新的，按时间排好 */
