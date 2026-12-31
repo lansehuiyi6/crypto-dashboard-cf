@@ -6,11 +6,26 @@ const WARM = 60;
 const TREND = 10;
 const SIDE = 5; // 双顶双底：左右各 5 根确认一个拐点
 export const CANDLES = {
-  hammer: ['锤子线', 1], inv_hammer: ['倒锤线', 1], star: ['射击之星', -1], hanging: ['上吊线', -1],
+  hammer: ['锤子线（看涨 Pinbar）', 1], inv_hammer: ['倒锤线', 1], star: ['射击之星（看跌 Pinbar）', -1], hanging: ['上吊线', -1],
   engulf_up: ['看涨吞没', 1], engulf_dn: ['看跌吞没', -1], harami_up: ['看涨子母线', 1], harami_dn: ['看跌子母线', -1],
   morning: ['早晨之星', 1], evening: ['黄昏之星', -1], sand_up: ['两阳夹一阴', 1], sand_dn: ['两阴夹一阳', -1],
   three_up: ['红三兵', 1], three_dn: ['三只乌鸦', -1], m_top: ['M 头', -1], w_bot: ['W 底', 1],
 };
+
+/** 检验里出现之后上涨的比例（%），base 是平时。15m 看 4 小时后，1h 和 4h 看 24 小时后，1d 看 3 天后；不到 300 次的不列 */
+export const CANDLE_UP = {
+  '15m': {base: 48.1, sand_up: 46.9, w_bot: 49.4, engulf_dn: 48.4, sand_dn: 48.7, harami_dn: 46.7, harami_up: 52.3, m_top: 50.5, engulf_up: 50, inv_hammer: 55.9, morning: 51, hammer: 49.2, evening: 45.2, star: 49.8, hanging: 45.5, three_dn: 50.5, three_up: 49.8},
+  '1h': {base: 46.6, harami_up: 50.5, morning: 48.2, sand_up: 44.5, engulf_up: 47.6, inv_hammer: 47.4, three_dn: 47.9, sand_dn: 51.8, harami_dn: 42.9, m_top: 44.8, three_up: 46, w_bot: 42.8, engulf_dn: 44.8, evening: 42, hammer: 51, star: 44.1, hanging: 44.1},
+  '4h': {base: 46.8, engulf_up: 46.4, sand_up: 46.2, evening: 43.9, engulf_dn: 45.2, w_bot: 42.1, harami_dn: 40.6, sand_dn: 48.5, three_dn: 44.4, inv_hammer: 46.5, m_top: 49.8, star: 43.3, hammer: 52.6, harami_up: 51.9, morning: 52.7, three_up: 45.9, hanging: 47.8},
+  '1d': {base: 44.4, harami_up: 44.7, harami_dn: 39.7},
+};
+
+/** 最近 recent 根已收盘 K 线里刚出现的形态，新的在前 */
+export function candleRead(bars, recent = 3) {
+  const last = bars.length - 1;
+  return candleEvents(bars).filter((e) => last - e.i < recent).reverse()
+    .map((e) => ({ type: e.type, name: CANDLES[e.type][0], side: CANDLES[e.type][1], ago: last - e.i, sweep: !!e.sweep }));
+}
 
 export function candleEvents(bars) {
   const out = [];
@@ -39,8 +54,10 @@ export function candleEvents(bars) {
     const [up, dn] = [c.h - top(c), low(c) - c.l];
     if (range >= atr * 0.8 && S(c) <= range / 3) {
       const t = trend(1);
-      if (dn >= S(c) * 2 && dn >= range * 0.55 && up <= range * 0.15) { if (t < 0) add('hammer'); if (t > 0) add('hanging'); }
-      if (up >= S(c) * 2 && up >= range * 0.55 && dn <= range * 0.15) { if (t < 0) add('inv_hammer'); if (t > 0) add('star'); }
+      // Pinbar 的经典看法：刺破最近 20 根的低点 / 高点，收盘又回来
+      const sweep = (s) => { let e = Infinity; for (let j = i - 20; j < i; j++) e = Math.min(e, s > 0 ? bars[j].l : -bars[j].h); return s > 0 ? c.l < e && c.c > e : -c.h < e && -c.c > e; };
+      if (dn >= S(c) * 2 && dn >= range * 0.55 && up <= range * 0.15) { if (t < 0) add('hammer', { sweep: sweep(1) }); if (t > 0) add('hanging'); }
+      if (up >= S(c) * 2 && up >= range * 0.55 && dn <= range * 0.15) { if (t < 0) add('inv_hammer'); if (t > 0) add('star', { sweep: sweep(-1) }); }
     }
     if (B(b) * B(c) < 0) {
       const t = trend(1); // 前一根也算进走势里

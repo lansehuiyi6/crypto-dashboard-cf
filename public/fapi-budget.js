@@ -60,16 +60,24 @@ function isWatching(url) {
 
 const queue = [];
 let timer = 0;
+let back = 0; // 正在路上的后台请求
+const cap = () => (location.hash.startsWith('#coin') ? 6 : 16); // 网络慢时后台一次发几十个，会把正在看的币挤到超时
+const ready = (x) => (x.first || back < cap()) && (!x.w || budget.take(x.w, x.first));
+const start = (x) => { if (!x.first) back += 1; };
 function pump() {
+  clearTimeout(timer);
   timer = 0;
-  while (queue.length && budget.take(queue[0].w, false)) queue.shift().go();
+  while (queue.length && ready(queue[0])) { const x = queue.shift(); start(x); x.go(); }
   const note = document.getElementById('netNote');
-  if (note) note.hidden = !queue.length;
+  // 只是在等前面的请求回来就不提示，额度快满才提示
+  if (note) note.hidden = !queue.length || (!queue[0].first && back >= cap());
   if (queue.length) timer = setTimeout(pump, 1000);
 }
 
-const wait = (w) => new Promise((go) => {
-  queue.push({ w, go });
+/** 正在看的币插到后台请求前面 */
+const wait = (x) => new Promise((go) => {
+  const at = x.first ? queue.findIndex((q) => !q.first) : -1;
+  queue.splice(at < 0 ? queue.length : at, 0, { ...x, go });
   if (!timer) timer = setTimeout(pump, 1000);
 });
 
@@ -77,18 +85,27 @@ const wait = (w) => new Promise((go) => {
 export function initBudget(scope = window) {
   const raw = scope.fetch.bind(scope);
   scope.fetch = async (url, opts) => {
-    const w = typeof url === 'string' && url.startsWith(HOST) ? weightOf(url) : 0;
-    if (!w) return raw(url, opts);
+    if (typeof url !== 'string' || !url.startsWith(HOST)) return raw(url, opts);
     let o = opts;
-    const first = isWatching(url);
-    if (!(first || !queue.length) || !budget.take(w, first)) {
-      await wait(w);
+    const x = { w: weightOf(url), first: isWatching(url) };
+    if ((x.first || !queue.length) && ready(x)) start(x);
+    else {
+      await wait(x);
       // 排队时原来的限时已经在走，轮到时重新计时
       if (opts?.signal) o = { ...opts, signal: AbortSignal.timeout(15000) };
     }
-    const res = await raw(url, o);
-    if (res.status === 429 || res.status === 418) budget.full();
-    return res;
+    let open = !x.first;
+    const done = () => { if (!open) return; open = false; back -= 1; if (queue.length) pump(); };
+    try {
+      const res = await raw(url, o);
+      if (res.status === 429 || res.status === 418) budget.full();
+      if (!res.ok || x.first) { done(); return res; }
+      // 内容收完才算走完；没人读内容的，15 秒后放行
+      const json = res.json.bind(res);
+      res.json = () => json().finally(done);
+      setTimeout(done, 15000);
+      return res;
+    } catch (e) { done(); throw e; }
   };
 }
 if (typeof window !== 'undefined') initBudget();

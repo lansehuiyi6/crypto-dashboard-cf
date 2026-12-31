@@ -25,3 +25,30 @@ test('后台用到软上限就停，正在看的还能用；任何一个整分�
   b.full();
   assert.equal(b.take(1, true), false);
 });
+test('后台同时最多 6 个，正在看的币不用等；失败和报错都会放行下一个', async () => {
+  const keep = [globalThis.location, globalThis.document];
+  globalThis.location = { hash: '#coin/BTC' };
+  globalThis.document = { getElementById: () => null, querySelector: () => null };
+  try {
+    const { initBudget } = await import('../public/fapi-budget.js');
+    const sent = [];
+    const scope = { fetch: (url) => new Promise((ok, bad) => sent.push({ url, ok: (status = 200) => ok({ ok: status === 200, status, json: async () => 1 }), bad })) };
+    initBudget(scope);
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const ask = (s, path = '/fapi/v1/klines') => scope.fetch(`${F}${path}?symbol=${s}USDT&limit=50`);
+    const jobs = Array.from({ length: 10 }, (_, i) => ask(`A${i}`, i % 2 ? '/futures/data/openInterestHist' : undefined).then((r) => r.ok && r.json()).catch(() => 'x'));
+    await tick();
+    assert.equal(sent.length, 6);
+    ask('BTC');
+    await tick();
+    assert.equal(sent.length, 7); // 正在看的币马上发
+    sent[0].ok(); sent[1].ok(400); sent[2].bad(new Error('断了'));
+    await tick();
+    assert.equal(sent.length, 10);
+    for (const x of sent.slice(3)) x.ok();
+    await tick();
+    assert.equal(sent.length, 11);
+    sent[10].ok();
+    assert.equal((await Promise.all(jobs)).length, 10);
+  } finally { [globalThis.location, globalThis.document] = keep; }
+});

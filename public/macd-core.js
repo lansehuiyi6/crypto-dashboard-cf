@@ -97,5 +97,5 @@ export function macdPlays(bars) {
     if (!r.again && s * (dif[i] - dea[i]) > 0) { r.again = true; add('again'); }
     if (s * bars[i].c > r.peak) { add('break'); r.stage = 'done'; r.why = 'break'; } else r.peak = Math.max(r.peak, hi);
   }
-  return { plays, now: r && r.stage !== 'done' ? { side: r.side, stage: r.stage, again: !!r.again, peak: r.side * r.peak, stop: r.side * r.low } : null };
+  return { plays, now: r && r.stage !== 'done' ? { side: r.side, stage: r.stage, again: !!r.again, peak: r.side * r.peak, stop: r.side * r.low } : null, end: r && r.stage === 'done' ? { side: r.side, why: r.why } : null };
 }

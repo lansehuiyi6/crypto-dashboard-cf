@@ -5,7 +5,8 @@ import { ago, esc, overviewState, pct, px } from './overview.js';
 import { LABELS, rate } from './rating-core.js';
 import { liqLevels } from './liq-core.js';
 import { wallsOf } from './wall-core.js';
-import { macdRead } from './macd-core.js';
+import { macdPlays, macdRead } from './macd-core.js';
+import { CANDLE_UP, candleRead } from './candle-core.js';
 import { digitsOf } from './chart-core.js';
 import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, shortRanges, sideText } from './coin-core.js';
 import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
@@ -36,6 +37,13 @@ async function get(path) {
 const quiet = (p) => p.catch(() => null);
 const toBars = (raw) => raw.filter((k) => k[6] < Date.now()).map((k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
 
+/** 零轴回踩战法走到哪一步；刚走完的（3 根内）也说一声 */
+function playOf(b) {
+  const { plays, now: cur, end } = macdPlays(b);
+  const p = plays.at(-1);
+  return { cur, end, last: p && p.type === 'break' && b.length - 1 - p.i < 3 ? { ...p, ago: b.length - 1 - p.i } : null };
+}
+
 async function read(symbol) {
   const kl = (i, n) => get(`/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${i}&limit=${n}`);
   // 先读一个，没有这个合约就不再发其他请求
@@ -62,7 +70,8 @@ async function read(symbol) {
     ranges: ranges(bars['1h'].map((b) => b.c)),
     rows: positionRows({ funding: prem && prem.nextFundingTime > 0 ? { rate: +prem.lastFundingRate, hours } : null, topPos, topAcc, all, taker, oi }),
     liq: m && oi15 ? liqLevels(m, oi15.map((x) => ({ t: x.timestamp, v: +x.sumOpenInterest }))) : null,
-    macd: [['15 分钟', m, 0.25], ['1 小时', bars['1h'], 1], ['4 小时', bars['4h'], 4], ['1 天', bars['1d'], 24]].map(([name, b, hours]) => ({ name, hours, r: b && macdRead(b) })),
+    macd: [['15 分钟', m, 0.25, '15m'], ['1 小时', bars['1h'], 1, '1h'], ['4 小时', bars['4h'], 4, '4h'], ['1 天', bars['1d'], 24, '1d']]
+      .map(([name, b, hours, key]) => ({ name, hours, key, r: b && macdRead(b), candles: b ? candleRead(b) : [], play: b && playOf(b) })),
     crowd: crowdNote(topPos, all),
     tracks: feats && trackSignals(symbol, m, feats),
     like: feats && probability(feats.at(-1)),
@@ -133,16 +142,36 @@ function positionHtml(d) {
 }
 
 const span = (n, hours) => { const h = n * hours; return n === 0 ? '刚收盘的这根' : h < 1 ? `${Math.round(h * 60)} 分钟前` : h < 48 ? `${Number(h.toFixed(1))} 小时前` : `${Math.round(h / 24)} 天前`; };
+const AFTER = { '15m': '4 小时', '1h': '24 小时', '4h': '24 小时', '1d': '3 天' };
+function candleText({ candles, key, hours }) {
+  if (!candles.length) return '最近 3 根没有常见形态。';
+  const up = CANDLE_UP[key];
+  return `${candles.map((x) => `<b class="${x.side > 0 ? 'is-long' : 'is-short'}">${x.name}</b>（${span(x.ago, hours)}${x.sweep ? `，刺破近 20 根${x.side > 0 ? '低' : '高'}点又收回` : ''}，书上看${x.side > 0 ? '涨' : '跌'}；${up[x.type] == null ? '检验次数太少' : `检验里 ${AFTER[key]}后上涨占 ${up[x.type]}%，平时 ${up.base}%`}）`).join('、')}。`;
+}
+function playText({ play, hours }) {
+  const { cur, last, end } = play;
+  const long = (x) => x.side > 0;
+  const done = last ? `<b class="${long(last) ? 'is-long' : 'is-short'}">${long(last) ? '回踩后突破前高' : '反抽后跌破前低'}</b>（${span(last.ago, hours)}，前${long(last) ? '高' : '低'} ${px(last.peak)}，回撤${long(last) ? '低' : '高'}点 ${px(last.stop)}）。` : '';
+  if (!cur) return done || (!end ? '最近没有出现过。' : end.why === 'break' ? `这一轮已经${long(end) ? '突破过前高' : '跌破过前低'}，不再算，等双线下次换边。` : `快线${long(end) ? '跌破' : '站上'}了零轴，这一轮作废。`);
+  if (cur.stage === 'run') return `${done}双线在零轴${long(cur) ? '上' : '下'}方，还没${long(cur) ? '回撤' : '反抽'}。`;
+  return `${done}正在${long(cur) ? '回撤，快线没跌破零轴' : '反抽，快线没站上零轴'}${cur.again ? `，已经再次${long(cur) ? '金叉' : '死叉'}` : ''}。收盘${long(cur) ? '站上' : '跌破'} ${px(cur.peak)} 算突破；快线${long(cur) ? '跌破' : '站上'}零轴就作废。`;
+}
+
 function macdHtml(d) {
-  const rows = d.macd.map(({ name, hours, r }) => {
+  const rows = d.macd.map((x0) => {
+    const { name, hours, r } = x0;
     if (!r) return `<li><strong>${name}</strong><span>—</span><p>K 线没读到或不够，算不了。</p></li>`;
     const zone = r.zone > 0 ? '水上' : r.zone < 0 ? '水下' : '正在穿零轴';
     const list = r.list.map((x) => `<b class="${x.side > 0 ? 'is-long' : 'is-short'}">${x.name}</b>（${span(x.ago, hours)}）`).join('、');
-    return `<li><strong>${name}</strong><span class="${cls(r.zone + 2)}">${zone}<small>快线在慢线${r.over ? '上' : '下'}面</small></span><p>${r.cross ? `上次交叉：${r.cross.name}（${span(r.cross.ago, hours)}）。` : ''}${list ? `最近的形态：${list}` : '最近 60 根没有特别的形态。'}</p></li>`;
+    return `<li><strong>${name}</strong><span class="${cls(r.zone + 2)}">${zone}<small>快线在慢线${r.over ? '上' : '下'}面</small></span><p><em>MACD</em>${r.cross ? `上次交叉：${r.cross.name}（${span(r.cross.ago, hours)}）。` : ''}${list ? `最近的形态：${list}` : '最近 60 根没有特别的形态。'}<br><em>零轴回踩</em>${playText(x0)}<br><em>K 线</em>${candleText(x0)}</p></li>`;
   }).join('');
   const top = d.macd[1].r?.list.find((x) => x.type === 'top_div' && x.ago < 24);
   return `${top ? `<p class="co-hist"><strong class="is-short">1 小时顶背离，${span(top.ago, 1)}确认。</strong>检验里出现后 24 小时上涨的占 39.6%，平时 46.6%。偏向下跌，但优势很小，待观察。</p>` : ''}<ul class="co-pos">${rows}</ul>
-    <details class="ema-board-help" data-co-open="macd"><summary>这些形态是什么意思，准不准</summary><div class="ema-board-desc">
+    <details class="ema-board-help" data-co-open="macd"><summary>这些是什么意思，准不准</summary><div class="ema-board-desc">
+      <p><strong>只看已经收盘的 K 线。</strong>K 线形态只列最近 3 根里刚出现的。</p>
+      <p><strong>零轴回踩战法：</strong>双线站上零轴，回撤时快线不破零轴，收盘再突破前高就做多；做空相反。<strong>检验下来不能照着开单：</strong>1 小时做多 2,509 次，止损放回撤低点，赚到 1 倍止损就走（只吃一口），胜率 46.7%，扣手续费平均 -0.46%；随机时间进场是 46.9% 和 -0.38%，没有区别。拿到死叉再走平均 +0.13%，误差范围 -0.15% 到 +0.40%。15 分钟做多也是亏的。4 小时做多拿到死叉平均 +1.05%，但误差范围 -0.29% 到 +2.65%，还不能算有效。</p>
+      <p><strong>K 线形态：</strong>16 种形态检验了 128 组，绝大多数和平时没有稳定区别。锤子线之后上涨的次数略多，但两年分成四段，1 小时上两段赚、两段亏。</p>
+      <p><strong>Pinbar：</strong>就是长影线、小实体。跌下来之后的长下影叫锤子线，涨上去之后的长上影叫射击之星。单独检验过"刺破近 20 根低点又收回"：1 小时上 5,315 次，24 小时后上涨占 50.2%，平时 46.6%，做多扣手续费平均 +0.11%，误差范围 -0.34% 到 +0.59%。看跌的扣费后平均是亏的。</p>
       <p><strong>水上 / 水下：</strong>快线和慢线都在零轴上方 / 下方。<strong>高位死叉 / 低位金叉：</strong>交叉时离零轴的距离，在最近 200 根里排前 20%。</p>
       <p><strong>顶背离：</strong>价格创了更高的高点，快线却比上次低一成以上。底背离相反。要等右边再走 3 根才能确认，所以会晚一点出现。</p>
       <p><strong>检验：</strong>1 小时、4 小时和 1 天用 45 个币近 2 年，15 分钟用 16 个币 120 天，10 种形态各看两个时长，一共 80 组。<strong>绝大多数和平时没有区别</strong>，包括高位死叉、双线跌破零轴和底背离。高位死叉在 1 小时上，之后 4 小时平均反而略涨。</p>

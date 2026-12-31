@@ -4295,6 +4295,8 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .co-pos p { font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
 .co-macd { margin-top: 12px; }
 .co-macd b { font-weight: 600; }
+.co-macd p em { display: inline-block; min-width: 64px; margin-right: 6px; font-style: normal; color: var(--text-primary); }
+.co-macd .co-pos li { align-items: start; }
 .co-bar { display: block; height: 6px; margin-bottom: 5px; border-radius: 3px; overflow: hidden; background: rgba(var(--short-rgb), 0.55); }
 .co-bar b { display: block; height: 100%; background: var(--long); }
 @media (max-width: 900px) {
