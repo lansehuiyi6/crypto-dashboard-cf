@@ -6,6 +6,7 @@ import { fold } from './fold.js';
 import { coinLink } from './coin-link.js';
 import {
   BAR_MS, KLINES, TYPES, adviceOf, episodes, features, freshRecord, mergeRows, normalMove, parseBars, trackRecord,
+  ENTER_MS, FINE_MS, fineFeatures,
 } from './radar-core.js';
 import { currentPage, pageJob } from './pages.js';
 import { backtestLine, backtestTag } from './backtest.js';
@@ -22,6 +23,7 @@ const TOP_N = 80;
 const MIN_QUOTE_VOL = 10e6;
 const LIMIT = 499;              // 持仓量最多给 500 条，雷达只用这一段
 const SETTLE_MS = 75 * 1000;    // 收盘后等 OI 快照落库
+const FINE_SETTLE = 100 * 1000; // 5 分钟的快照稍慢一点
 const SHOW_MS = 24 * 3600 * 1000;
 const FUNDING_HOT = 0.0005;     // 单期 0.05%
 const EXCLUDE = new Set([
@@ -106,6 +108,11 @@ const CACHE = 'cd-radar-v1';
 const CACHE_URL = '/__radar';
 const MAX_GAP = 90; // 补的根数不到 100 时，请求权重最低
 let kept = new Map();
+// 5 分钟的那份单独存：symbol -> { k: 精简后的 K 线, oi }，约 41 小时
+const FINE_URL = '/__radar5';
+let fine = new Map();
+let fineBar = 0;
+let base = new Map(); // 15 分钟那套算好的，5 分钟更新时不重算
 
 async function restore() {
   try {
@@ -150,6 +157,87 @@ async function readSymbol(symbol, saved, bar, force) {
   const got = old && !gap && !force ? old : await fetchSymbol(symbol, old, gap);
   kept.set(symbol, got);
   return analyze(got);
+}
+
+async function restoreFine() {
+  try {
+    const hit = await (await caches.open(CACHE)).match(FINE_URL);
+    const saved = hit && await hit.json();
+    if (saved && !fine.size) { fine = new Map(saved.rows); fineBar = saved.bar; }
+  } catch { /* 没有就重新读 */ }
+}
+async function keepFine() {
+  try {
+    await (await caches.open(CACHE)).put(FINE_URL, new Response(JSON.stringify({ bar: fineBar, rows: [...fine] })));
+  } catch { /* 同上 */ }
+}
+
+async function fetchFine(symbol, bar) {
+  const old = fine.get(symbol);
+  const gap = old ? bar - Math.floor(old.k.at(-1)[0] / FINE_MS) - 1 : Infinity;
+  const read = async (n) => {
+    const [raw, oi] = await Promise.all([
+      getJson(`/fapi/v1/klines?symbol=${symbol}&interval=5m&limit=${n}`),
+      getJson(`/futures/data/openInterestHist?symbol=${symbol}&period=5m&limit=${n}`),
+    ]);
+    return {
+      k: parseBars(raw, Date.now(), FINE_MS).map((b) => [b.t, b.o, b.h, b.l, b.c, b.q, b.buy]),
+      oi: oi.map((r) => [+r.timestamp, +r.sumOpenInterest]),
+    };
+  };
+  if (gap <= MAX_GAP) {
+    const add = await read(Math.max(0, gap) + 5);
+    const k = mergeRows(old.k, add.k, (r) => r[0], LIMIT, FINE_MS);
+    const oi = mergeRows(old.oi, add.oi, (r) => r[0], LIMIT, FINE_MS);
+    if (k && oi) return { k, oi };
+  }
+  return read(LIMIT);
+}
+
+/** 用手上的 15 分钟和 5 分钟数据算出全部异动 */
+function allEpisodes() {
+  const read = (symbol) => {
+    const { bars, feats } = base.get(symbol);
+    const f = fine.get(symbol);
+    const small = f ? f.k.map(([t, o, h, l, c, q, buy]) => ({ t, o, h, l, c, q, buy })) : [];
+    return { bars, small, feats: f ? fineFeatures(bars, feats, small, f.oi.map(([timestamp, sumOpenInterest]) => ({ timestamp, sumOpenInterest }))) : feats };
+  };
+  if (!base.has('BTCUSDT')) return [];
+  const btcFeat = new Map(read('BTCUSDT').feats.map((x) => [x.t, x]));
+  return [...base.keys()].flatMap((symbol) => {
+    const { bars, small, feats } = read(symbol);
+    return episodes(symbol, bars, feats, btcFeat, small);
+  });
+}
+
+const recordOf = (eps) => trackRecord(eps, Object.fromEntries([...base].map(([s, x]) => [s, x.normal])));
+
+/** 两根 15 分钟之间的更新：每个币只补几根 5 分钟，请求很小 */
+async function loadFine() {
+  const bar = Math.floor((Date.now() - FINE_SETTLE) / FINE_MS);
+  if (bar === fineBar && [...base.keys()].every((s) => fine.has(s))) return;
+  const symbols = [...base.keys()];
+  let next = 0;
+  let stop = false;
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    while (next < symbols.length && !stop) {
+      const symbol = symbols[next++];
+      try { fine.set(symbol, await fetchFine(symbol, bar)); } catch (e) { if (e.limited) stop = true; }
+    }
+  }));
+  if (stop) return; // 限频：留着上一轮的，下次再补
+  for (const s of fine.keys()) if (!base.has(s)) fine.delete(s);
+  fineBar = bar;
+  const eps = allEpisodes();
+  Object.assign(state, { eps, record: recordOf(eps) });
+  paint();
+  badgeText();
+  setTimeout(keepFine, 1000);
+}
+
+function badgeText() {
+  $('radarBadge').textContent = `${state.scanned} 个合约 · ${clock(Math.max(state.loadedBar * BAR_MS, fineBar * FINE_MS))} 收盘`
+    + (state.failed ? ` · ${state.failed} 个失败` : '') + (state.noOi ? ` · ${state.noOi} 个缺持仓数据` : '');
 }
 
 function analyze({ raw, oi }) {
@@ -214,7 +302,7 @@ function overlapHtml() {
     if (g) rows.push({ r, ep, g });
   }
   const note = '<p class="radar-note">重复不等于更可信：检验 11/28 到 12/26 的数据，雷达上涨类异动出现前 4 小时内 ValueScan 也推过异动看涨的有 65 次，12 小时后继续涨的占 29%；ValueScan 没推过的 683 次占 44%。两边都亮更像已经热起来了，别因此加仓。</p>';
-  if (!rows.length) return `<div class="radar-both"><h3>和 ValueScan 重复的币</h3><p>现在没有。</p>${note}</div>`;
+  if (!rows.length) return `<div class="radar-both"><h3>和 ValueScan 重复的币</h3><p>现在没有。</p></div>`;
   const items = rows.sort((a, b) => b.ep.t - a.ep.t).map(({ r, ep, g }) => {
     const side = ep.side > 0 ? 'long' : ep.side < 0 ? 'short' : '';
     const match = !side ? '雷达没有方向' : side === g.dir ? '方向相同' : '方向相反';
@@ -222,7 +310,7 @@ function overlapHtml() {
     return `<li><strong>${coinLink(ep.symbol, '', r.coin)}</strong><span class="strategy-tag watch">${TYPES[ep.type].label}</span>
       <span>雷达 ${esc(ago(ep.t))}</span><span>ValueScan ${esc(g.name)} ${r.at > 0 ? esc(ago(r.at)) : ''}</span><small>${match} · ${first}</small></li>`;
   }).join('');
-  return `<div class="radar-both"><h3>和 ValueScan 重复的币 <small>${rows.length} 个</small></h3><ul>${items}</ul>${note}</div>`;
+  return fold('radar-both', `和 ValueScan 重复的币 <small>${rows.length} 个</small>`, `<div class="radar-both"><ul>${items}</ul>${note}</div>`);
 }
 
 function recordHtml() {
@@ -238,6 +326,13 @@ function recordHtml() {
   return fold('radar-rec', '近 3 天各类异动的实际结果', `<div class="radar-recs">${cells}</div>
     <p class="radar-note">${one('独立启动', fr.fresh)}；${one('其余', fr.rest)}。</p>
     <p class="radar-note">近 3 天触发满 4 小时的实际结果。「波动」是触发后 4 小时涨跌幅相对该币平时的倍数；「顺方向」在 50% 上下就说明它不能当方向信号用。</p>`);
+}
+
+/** 1 小时内没有新的：说清楚是市场安静，不是没更新 */
+function quietText(match) {
+  const day = state.eps.filter((e) => match(e, state.filter) && Date.now() - e.t < SHOW_MS);
+  const last = day.reduce((t, e) => Math.max(t, e.t), 0);
+  return `最近 1 小时没有新触发${last ? `，上一次是 ${ago(last)}` : ''}。过去 24 小时一共 ${day.length} 次。每 5 分钟检查一次，有了会出现在这里。`;
 }
 
 function paint() {
@@ -259,12 +354,17 @@ function paint() {
   const shown = recent
     .filter((e) => match(e, state.filter))
     .sort((a, b) => adviceOf(b).go - adviceOf(a).go || isOpen(b) - isOpen(a) || b.active - a.active || b.fresh - a.fresh || b.t - a.t);
-  const act = shown.filter((e) => !isDone(e) && (e.active || isOpen(e)));
-  const old = shown.filter((e) => !isDone(e) && !e.active && !isOpen(e));
+  // 刚触发的单独放最上面，不管强不强都列，免得被一堆持有中的压在下面
+  const isNew = (e) => !isDone(e) && Date.now() - e.t <= ENTER_MS;
+  const news = state.eps.filter((e) => isNew(e) && match(e, state.filter)).sort((a, b) => adviceOf(b).go - adviceOf(a).go || b.t - a.t);
+  const act = shown.filter((e) => !isDone(e) && !isNew(e) && (e.active || isOpen(e)));
+  const old = shown.filter((e) => !isDone(e) && !isNew(e) && !e.active && !isOpen(e));
   const done = endedToday(endedEps.filter((e) => match(e, state.filter) || state.filter === (e.side > 0 ? 'go_long' : 'go_short')).map(asDone));
   list.innerHTML = `
-    <div class="panel"><div class="panel-header"><h2>进行中</h2><span class="panel-count">${act.length}</span></div>
-      <div class="panel-body">${act.map(rowHtml).join('') || `<div class="empty">${state.filter.startsWith('go_') ? '现在没有符合的币' : '最近 4 小时没有触发'}</div>`}</div></div>
+    <div class="panel done-panel"><div class="panel-header"><h2>刚触发（1 小时内）</h2><span class="panel-count">${news.length}</span></div>
+      <div class="panel-body">${news.length ? `<div class="done-grid">${news.map(rowHtml).join('')}</div>` : `<div class="empty">${quietText(match)}</div>`}</div></div>
+    <div class="panel"><div class="panel-header"><h2>持有中 / 4 小时内</h2><span class="panel-count">${act.length}</span></div>
+      <div class="panel-body">${act.map(rowHtml).join('') || `<div class="empty">${state.filter.startsWith('go_') ? '现在没有符合的币' : '1 到 4 小时前没有触发'}</div>`}</div></div>
     ${fold('radar-old', `<span class="panel-header"><b>24 小时内已过</b><span class="panel-count">${old.length}</span></span>`,
     `<div class="panel-body">${old.map(rowHtml).join('') || '<div class="empty">没有</div>'}</div>`, 'panel')}
     ${fold('radar-done', `<span class="panel-header"><b>试多 / 试空，24 小时内已结束</b><span class="panel-count">${done.length}</span></span>`,
@@ -285,21 +385,18 @@ function markOld(bar) {
 /** 打开页面时先用本机存的那份算一遍，不等网络；超过 12 小时的不用 */
 let first = null;
 function showSaved() {
-  first ||= restore().then((saved) => {
+  first ||= Promise.all([restore(), restoreFine()]).then(([saved]) => {
     const gap = Math.floor((Date.now() - SETTLE_MS) / BAR_MS) - saved.bar;
     if (state.record || !saved.rows.has('BTCUSDT') || gap > 48) return saved;
-    const eps = [];
-    const normals = {};
     const byCoin = new Map();
-    let btcFeat = null;
-    for (const symbol of ['BTCUSDT', ...[...saved.rows.keys()].filter((s) => s !== 'BTCUSDT')]) {
+    base = new Map();
+    for (const symbol of saved.rows.keys()) {
       const { long, bars, feats } = analyze(saved.rows.get(symbol));
-      if (symbol === 'BTCUSDT') btcFeat = new Map(feats.map((x) => [x.t, x]));
-      normals[symbol] = normalMove(bars);
       byCoin.set(symbol, long);
-      eps.push(...episodes(symbol, bars, feats, btcFeat));
+      base.set(symbol, { bars, feats, normal: normalMove(bars) });
     }
-    Object.assign(state, { eps, record: trackRecord(eps, normals), old: saved.bar });
+    const eps = allEpisodes();
+    Object.assign(state, { eps, record: recordOf(eps), old: saved.bar });
     paint();
     updateAiSignals(byCoin);
     updateReversal(byCoin);
@@ -309,12 +406,20 @@ function showSaved() {
   return first;
 }
 
-/** 只在出现新的已收盘 15m K 后才重新拉一轮 */
+/** 出现新的已收盘 15 分钟 K 就整轮更新；中间每 5 分钟补一次小的 */
 export async function loadRadar(force = false) {
   const list = $('radarList');
   if (!list || busy) return;
   const bar = Math.floor((Date.now() - SETTLE_MS) / BAR_MS);
-  if (!force && bar === state.loadedBar) { if (state.record) paint(); return; }
+  if (!force && bar === state.loadedBar) {
+    busy = true;
+    try {
+      const was = fineBar;
+      await loadFine();
+      if (fineBar === was && state.record) paint();
+    } finally { busy = false; }
+    return;
+  }
   busy = true;
   const badge = $('radarBadge');
   try {
@@ -322,10 +427,8 @@ export async function loadRadar(force = false) {
     // 第一次用刚才已经读出来的那份，之后每轮重新读
     const [symbols, saved] = await Promise.all([loadUniverse(), state.loadedBar ? restore() : showSaved()]);
     kept = new Map();
-    const eps = [];
-    const normals = {};
+    const fresh = new Map();
     const byCoin = new Map();
-    let btcFeat = null;
     let done = 0;
     let failed = 0;
     let noOi = 0;
@@ -333,11 +436,9 @@ export async function loadRadar(force = false) {
     const one = async (symbol) => {
       try {
         const { long, bars, feats } = await readSymbol(symbol, saved, bar, force);
-        if (symbol === 'BTCUSDT') btcFeat = new Map(feats.map((x) => [x.t, x]));
         if (feats.length && feats.every((x) => x.oz == null)) noOi += 1;
-        normals[symbol] = normalMove(bars);
         byCoin.set(symbol, long);
-        eps.push(...episodes(symbol, bars, feats, btcFeat));
+        fresh.set(symbol, { bars, feats, normal: normalMove(bars) });
       } catch (e) {
         failed += 1;
         if (e instanceof ReferenceError || e instanceof TypeError) console.warn('radar', symbol, e);
@@ -362,15 +463,17 @@ export async function loadRadar(force = false) {
       }
       return;
     }
+    base = fresh;
+    const eps = allEpisodes();
     Object.assign(state, {
-      eps, record: trackRecord(eps, normals), loadedBar: bar, old: 0, scanned: symbols.length - failed, failed, noOi,
+      eps, record: recordOf(eps), loadedBar: bar, old: 0, scanned: symbols.length - failed, failed, noOi,
     });
     markOld(0);
     paint();
     updateAiSignals(byCoin);
     updateReversal(byCoin);
-    badge.textContent = `${state.scanned} 个合约 · ${clock(bar * BAR_MS)} 收盘`
-      + (failed ? ` · ${failed} 个失败` : '') + (noOi ? ` · ${noOi} 个缺持仓数据` : '');
+    badgeText();
+    setTimeout(() => loadRadar().catch(() => {}), 0); // 接着读 5 分钟那份，不等下一轮
     if (bar !== saved.bar || [...kept.keys()].some((s) => !saved.rows.has(s))) setTimeout(() => keep(bar), 1000);
   } catch (e) {
     badge.textContent = (e.limited ? '币安限频，稍后重试' : '这轮没读到') + (state.old ? `，现在显示的是 ${clock(state.old * BAR_MS)} 的结果` : '');
@@ -405,6 +508,6 @@ export function initRadar() {
   setTimeout(showSaved, 0);
   // 首页先让价格和策略表读；直接打开异动、反转页就马上开始
   setTimeout(() => loadRadar().catch(() => {}), ['radar', 'reversal'].includes(currentPage()) ? 0 : 1500);
-  setInterval(() => loadRadar().catch(() => {}), 60000);
+  setInterval(() => loadRadar().catch(() => {}), 30000);
   pageJob('radar', 180000, loadOverlap);
 }

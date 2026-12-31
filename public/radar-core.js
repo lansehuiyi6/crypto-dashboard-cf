@@ -13,6 +13,7 @@
  */
 
 export const BAR_MS = 15 * 60 * 1000;
+export const FINE_MS = 5 * 60 * 1000; // 两根 15 分钟之间再看两次
 export const KLINES = 700;      // 反转和 AI 模拟要看到拿满 24 小时的单，499 根不够
 export const W = 4;            // 1 小时
 export const BASE = 192;       // 基线 2 天
@@ -57,11 +58,11 @@ export function classify(x, lim = LIMITS) {
 }
 
 /** 币安原始 K 线 -> 只留已收盘的 */
-export function parseBars(raw, now = Date.now()) {
+export function parseBars(raw, now = Date.now(), step = BAR_MS) {
   const out = [];
   for (const k of raw || []) {
     const b = { t: +k[0], o: +k[1], c: +k[4], h: +k[2], l: +k[3], q: +k[7], buy: +k[10] };
-    if (!(b.c > 0) || !Number.isFinite(b.q) || b.t + BAR_MS > now) continue;
+    if (!(b.c > 0) || !Number.isFinite(b.q) || b.t + step > now) continue;
     out.push(b);
   }
   return out;
@@ -71,10 +72,10 @@ export function parseBars(raw, now = Date.now()) {
  * 把新读的几行接到上次存的后面。同一时间以新读的为准，只留最后 keep 行。
  * 中间接不上（隔太久、缺行）返回 null，调用方要整段重读。
  */
-export function mergeRows(old, fresh, timeOf, keep) {
+export function mergeRows(old, fresh, timeOf, keep, step = BAR_MS) {
   if (!old?.length || !fresh?.length) return null;
   const from = timeOf(fresh[0]);
-  if (from > timeOf(old.at(-1)) + BAR_MS) return null;
+  if (from > timeOf(old.at(-1)) + step) return null;
   return [...old.filter((r) => timeOf(r) < from), ...fresh].slice(-keep);
 }
 
@@ -142,16 +143,73 @@ export function features(bars, oiHist) {
       f4: sg > 0 ? sumN4(i) / sg : null,
       r16: bars[i].c / bars[i - W4].c - 1,
       d24: i >= 96 ? bars[i].c / bars[i - 96].c - 1 : null,
+      base: { meanQ, sf, so, sg },
     });
   }
   return out;
 }
 
 /**
+ * 在两根 15 分钟之间补上 5 分钟的检查点：最近 1 小时 / 4 小时用 5 分钟数据算，
+ * 「平时」沿用刚收盘那根 15 分钟的（平时是 2 天的平均，差几分钟没有区别）。
+ * i 带小数，表示落在两根之间。只有 5 分钟数据够长的那一段（约 37 小时）有。
+ */
+export function fineFeatures(bars, feats, fine, fineOi) {
+  if (!fine?.length || !feats.length) return feats;
+  const at = new Map(feats.map((x) => [x.t, x]));
+  const oiAt = new Map((fineOi || []).map((r) => [+r.timestamp, +r.sumOpenInterest]));
+  const n = fine.length;
+  const pq = prefix(n, (i) => fine[i].q);
+  const pn = prefix(n, (i) => 2 * fine[i].buy - fine[i].q);
+  const [H1, H4] = [W * 3, W4 * 3];
+  const add = [];
+  for (let j = H4; j < n; j++) {
+    const t = fine[j].t + FINE_MS;
+    const x = t % BAR_MS ? at.get(t - (t % BAR_MS)) : null;
+    if (!x || fine[j].t - fine[j - H4].t !== H4 * FINE_MS) continue; // 中间缺了几根的不算
+    const { meanQ, sf, so, sg } = x.base;
+    const price = fine[j].c;
+    const [now, was] = [oiAt.get(t), oiAt.get(t - H1 * FINE_MS)];
+    const r4 = price / fine[j - H1].c - 1;
+    const net = pn[j + 1] - pn[j + 1 - H1];
+    const o4 = now && was ? now / was - 1 : null;
+    add.push({
+      i: x.i + (t - x.t) / BAR_MS, t, price, r4,
+      mv: r4 / x.sigma,
+      rv: (pq[j + 1] - pq[j + 1 - H1]) / meanQ,
+      net,
+      fz: net / sf,
+      o4,
+      oz: o4 == null || !(so > 0) ? null : o4 / so,
+      sigma: x.sigma,
+      f4: sg > 0 ? (pn[j + 1] - pn[j + 1 - H4]) / sg : null,
+      r16: price / fine[j - H4].c - 1,
+      d24: x.i >= 96 ? price / bars[x.i - 96].c - 1 : null,
+    });
+  }
+  return [...feats, ...add].sort((a, b) => a.t - b.t);
+}
+
+/** 触发之后的每一根：触发点落在两根 15 分钟之间时，先用 5 分钟接上；末尾没收完的那根也用 5 分钟补 */
+function pathAfter(ep, bars, fine) {
+  const k = Math.floor(ep.i);
+  const whole = ep.i === k;
+  const from = whole ? k + 1 : k + 2;
+  const joint = bars[k].t + (whole ? 1 : 2) * BAR_MS;
+  const end = Math.max(joint, bars.at(-1).t + BAR_MS);
+  const small = (test) => fine.filter(test).map((b) => ({ ...b, end: b.t + FINE_MS }));
+  return [
+    ...(whole ? [] : small((b) => b.t >= ep.t && b.t < joint)),
+    ...bars.slice(from).map((b) => ({ ...b, end: b.t + BAR_MS })),
+    ...small((b) => b.t >= end),
+  ];
+}
+
+/**
  * 把触发点合并成「一段异动」。首次触发价是重点：之后的涨跌都从它算。
  * @param btcFeat Map<t, feature>，用来标记「跟随大盘」
  */
-export function episodes(symbol, bars, feats, btcFeat = null) {
+export function episodes(symbol, bars, feats, btcFeat = null, fine = []) {
   const open = {};
   const list = [];
   for (const x of feats) {
@@ -185,41 +243,40 @@ export function episodes(symbol, bars, feats, btcFeat = null) {
   }
   const last = bars.length - 1;
   for (const ep of list) {
+    const path = pathAfter(ep, bars, fine);
     let hi = ep.price;
     let lo = ep.price;
-    for (let j = ep.i + 1; j <= last; j++) {
-      if (bars[j].h > hi) hi = bars[j].h;
-      if (bars[j].l < lo) lo = bars[j].l;
+    for (const b of path) {
+      if (b.h > hi) hi = b.h;
+      if (b.l < lo) lo = b.l;
     }
-    ep.now = bars[last].c / ep.price - 1;
+    ep.now = (path.at(-1)?.c ?? ep.price) / ep.price - 1;
     ep.maxUp = hi / ep.price - 1;
     ep.maxDn = lo / ep.price - 1;
     ep.active = last - ep.lastI < ACTIVE_BARS;
-    ep.plan = planOf(ep, bars);
-    ep.after = ep.i + FOLLOW <= last ? bars[ep.i + FOLLOW].c / ep.price - 1 : null;
+    ep.plan = planOf(ep, path);
+    ep.after = ep.i + FOLLOW <= last ? bars[Math.floor(ep.i) + FOLLOW].c / ep.price - 1 : null;
   }
   return list;
 }
 
-function planOf(ep, bars) {
+function planOf(ep, path) {
   if (!ep.fresh || (ep.type !== 'up_open' && ep.type !== 'dn_open')) return null;
-  const { side, i } = ep;
-  const last = bars.length - 1;
-  const entry = bars[i + 1] ? bars[i + 1].o : ep.price;
+  const { side } = ep;
+  const entry = path[0] ? path[0].o : ep.price;
   const stop = entry * (1 - side * PLAN_STOP * ep.sigma);
   const p = { entry, stop, state: 'open', until: ep.t + PLAN_HOLD * BAR_MS, exit: null, exitAt: null };
-  for (let j = i + 1; j <= Math.min(i + PLAN_HOLD, last) && p.state === 'open'; j++) {
-    const b = bars[j];
+  for (const b of path) {
     if (side > 0 ? b.l <= stop : b.h >= stop) {
       p.state = 'stop';
       p.exit = side > 0 ? Math.min(b.o, stop) : Math.max(b.o, stop);
-    } else if (j === i + PLAN_HOLD) {
+    } else if (b.end >= p.until) {
       p.state = 'time';
       p.exit = b.c;
     }
-    if (p.state !== 'open') p.exitAt = b.t + BAR_MS;
+    if (p.state !== 'open') { p.exitAt = b.end; break; }
   }
-  p.move = side * ((p.exit ?? bars[last].c) / entry - 1);
+  p.move = side * ((p.exit ?? path.at(-1)?.c ?? entry) / entry - 1);
   return p;
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BAR_MS, PLAN_HOLD, adviceOf, episodes, mergeRows } from '../public/radar-core.js';
+import { BAR_MS, FINE_MS, PLAN_HOLD, adviceOf, episodes, features, fineFeatures, mergeRows } from '../public/radar-core.js';
 import { cellsOf, stripCells } from '../public/tf-strip.js';
 
 // 直接给特征，触发点固定在第 10 根
@@ -55,4 +55,37 @@ test('只补新 K 线：接得上就和整段重读一样，接不上就要求�
   assert.equal(mergeRows(rows(0, 700), rows(701, 705), t, 700), null);
   assert.equal(mergeRows(undefined, rows(0, 5), t, 700), null);
   assert.equal(mergeRows(rows(0, 5), [], t, 700), null);
+});
+
+test('5 分钟检查点：能提前发现，重算结果不变，没有 5 分钟数据时和原来一样', () => {
+  const N = 260 * 3;
+  const hot = N - 7; // 最后一段突然放量上涨、持仓增加
+  const fine = [];
+  let c = 100;
+  for (let i = 0; i < N; i++) {
+    const o = c;
+    c *= 1 + (i % 2 ? 0.0004 : -0.0004) + (i >= hot ? 0.004 : 0);
+    const q = 1000 * (i >= hot ? 12 : 1 + (i % 5) / 10);
+    fine.push({ t: i * FINE_MS, o, c, h: Math.max(o, c), l: Math.min(o, c), q, buy: q * (i >= hot ? 0.8 : 0.5 + 0.25 * Math.sin(i / 20)) });
+  }
+  const oi = fine.map((b, i) => ({ timestamp: b.t + FINE_MS, sumOpenInterest: 1000 * (1 + (i % 7) * 0.0005) * (i >= hot ? 1 + (i - hot + 1) * 0.01 : 1) }));
+  const bars = [];
+  for (let i = 0; i + 3 <= N; i += 3) { const x = fine.slice(i, i + 3); bars.push({ t: x[0].t, o: x[0].o, c: x[2].c, h: Math.max(...x.map((b) => b.h)), l: Math.min(...x.map((b) => b.l)), q: x.reduce((s, b) => s + b.q, 0), buy: x.reduce((s, b) => s + b.buy, 0) }); }
+  const flat = (list) => new Map(list.map((x) => [x.t, { r16: 0 }]));
+  const feats = features(bars, oi);
+  const slow = episodes('XUSDT', bars, feats, flat(feats)).filter((e) => e.type === 'up_open');
+  const mixed = fineFeatures(bars, feats, fine, oi);
+  const fast = episodes('XUSDT', bars, mixed, flat(mixed), fine).filter((e) => e.type === 'up_open');
+  assert.equal(slow.length, 1);
+  assert.equal(fast.length, 1);
+  assert.ok(fast[0].t < slow[0].t && fast[0].t % BAR_MS !== 0);
+  assert.ok(fast[0].plan && fast[0].plan.entry === fine.find((b) => b.t === fast[0].t).o);
+  // 少给最后一根 15 分钟（还没收完），同一个触发点仍然在，进场价也不变
+  const part = fine.filter((b) => b.t < fast[0].t + FINE_MS);
+  const early = bars.filter((b) => b.t + BAR_MS <= part.at(-1).t + FINE_MS);
+  const ef = features(early, oi);
+  const em = fineFeatures(early, ef, part, oi);
+  const live = episodes('XUSDT', early, em, flat(em), part).filter((e) => e.type === 'up_open');
+  assert.deepEqual([live[0].t, live[0].plan.entry], [fast[0].t, fast[0].plan.entry]);
+  assert.deepEqual(fineFeatures(bars, feats, [], []), feats);
 });
