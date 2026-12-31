@@ -17,10 +17,14 @@ await mkdir(out, { recursive: true });
 const common = { bundle: true, minify: true, outdir: path.join(out, 'static'), entryNames: '[name]-[hash]', metafile: true, logLevel: 'warning', target: ['es2022', 'safari16.4'] };
 const js = await build({
   ...common, entryNames: 'app-[hash]', format: 'esm', charset: 'utf8',
+  // 图表库（chart-lib.js）按需加载，单独一个文件；其余仍合成一个
+  splitting: true, chunkNames: '[name]-[hash]',
   stdin: { contents: "import './app.js';\nimport './creator-live.js';", resolveDir: src, sourcefile: 'main.js' },
 });
 const css = await build({ ...common, charset: 'utf8', entryPoints: [path.join(src, 'style.css')] });
-const nameOf = (r, ext) => `/static/${path.basename(Object.keys(r.metafile.outputs).find((f) => f.endsWith(ext)))}`;
+const nameOf = (r, ext) => `/static/${path.basename(Object.keys(r.metafile.outputs).find((f) => f.endsWith(ext) && !path.basename(f).startsWith('chart-lib')))}`;
+const files = Object.keys(js.metafile.outputs).map((f) => path.basename(f)).sort();
+if (files.length !== 2 || !files[0].startsWith('app-') || !files[1].startsWith('chart-lib-')) throw new Error(`打包结果和预期不同：${files}`);
 
 let html = await readFile(path.join(src, 'index.html'), 'utf8');
 const swap = (from, to) => {

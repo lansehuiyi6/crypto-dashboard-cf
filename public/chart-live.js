@@ -1,0 +1,222 @@
+/** 单币页 K 线图：TradingView 开源图表库 + 币安合约 K 线，指标自己算。看得见时每 5 秒更新最后一根 */
+import { EMAS, digitsOf, indicatorsOf, mergeBars } from './chart-core.js';
+
+const TFS = [['1m', '1 分钟', 6e4], ['5m', '5 分钟', 3e5], ['15m', '15 分钟', 9e5], ['1h', '1 小时', 36e5], ['4h', '4 小时', 144e5], ['1d', '1 天', 864e5], ['1w', '1 周', 6048e5]];
+const PARTS = [['ema', 'EMA'], ['macd', 'MACD'], ['kdj', 'KDJ'], ['rsi', 'RSI']];
+const LS = 'cd:chart';
+const N = 499;
+const MAX = 3000;
+const ZONE = 8 * 3600; // 图表库只认 UTC，时间整体加 8 小时就是北京时间，日期分界也对
+const LINES = ['#e3b341', '#58a6ff', '#bc8cff'];
+const $ = (id) => document.getElementById(id);
+
+const saved = (() => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } })();
+const st = {
+  symbol: '', tf: TFS.some(([k]) => k === saved.tf) ? saved.tf : '15m',
+  on: Object.fromEntries(PARTS.map(([k]) => [k, saved.on?.[k] !== false])),
+  bars: [], ind: null, seen: false, ended: false, turn: 0, older: false, at: null, // at：鼠标指着的那根
+};
+let lib = null;
+let ui = null; // { chart, main, set:[[series, 取值]] }
+
+async function klines(symbol, tf, extra = `&limit=${N}`) {
+  const res = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${tf}${extra}`, { signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw Object.assign(new Error('HTTP'), { status: res.status });
+  return (await res.json()).map((k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] }));
+}
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const note = (text) => { $('coinChartMsg').textContent = text; };
+
+function drop() {
+  ui?.chart.remove();
+  ui = null;
+}
+
+/** 换币、换周期、开关指标、换配色都整个重建，最省事也不会残留 */
+function build() {
+  drop();
+  const box = $('coinChart');
+  const [rise, fall] = [css('--rise'), css('--fall')];
+  const panes = PARTS.filter(([k]) => k !== 'ema' && st.on[k]).map(([k]) => k);
+  box.style.height = `${340 + panes.length * 105}px`;
+  const digits = digitsOf(st.bars.at(-1).c);
+  const price = { type: 'price', precision: digits, minMove: 1 / 10 ** digits };
+  const chart = lib.createChart(box, {
+    autoSize: true,
+    layout: { background: { color: 'transparent' }, textColor: css('--text-secondary'), fontSize: 12, panes: { separatorColor: css('--border-color'), separatorHoverColor: css('--border-hover') } },
+    grid: { vertLines: { color: '#1c222b' }, horzLines: { color: '#1c222b' } },
+    crosshair: { mode: 0 },
+    rightPriceScale: { borderColor: css('--border-color') },
+    timeScale: { borderColor: css('--border-color'), timeVisible: !['1d', '1w'].includes(st.tf), secondsVisible: false, rightOffset: 4 },
+    localization: { locale: 'zh-CN', dateFormat: 'yyyy-MM-dd' },
+    // 滚轮留给页面上下滚动；缩放用按钮、双指或拖坐标轴
+    handleScroll: { mouseWheel: false, vertTouchDrag: false },
+    handleScale: { mouseWheel: false },
+  });
+  const main = chart.addSeries(lib.CandlestickSeries, { upColor: rise, downColor: fall, wickUpColor: rise, wickDownColor: fall, borderVisible: false, priceFormat: price });
+  const set = [];
+  const line = (color, pane, get, opt = {}) => set.push([chart.addSeries(lib.LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...opt }, pane), get]);
+  if (st.on.ema) EMAS.forEach((_, i) => line(LINES[i], 0, (d) => d.ema[i], { priceFormat: price }));
+  panes.forEach((k, i) => {
+    const p = i + 1;
+    if (k === 'macd') {
+      const f = { priceFormat: { type: 'price', precision: Math.min(10, digits + 1), minMove: 1 / 10 ** Math.min(10, digits + 1) } };
+      set.push([chart.addSeries(lib.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, ...f }, p), (d) => d.macd.hist, (v) => (v >= 0 ? rise : fall)]);
+      line(LINES[0], p, (d) => d.macd.dif, f);
+      line(LINES[1], p, (d) => d.macd.dea, f);
+    } else {
+      const f = { priceFormat: { type: 'price', precision: 1, minMove: 0.1 } };
+      if (k === 'kdj') ['k', 'd', 'j'].forEach((x, n) => line(LINES[n], p, (d) => d.kdj[x], f));
+      else line(LINES[2], p, (d) => d.rsi, f);
+      const guide = set.at(-1)[0];
+      for (const v of k === 'kdj' ? [20, 80] : [30, 70]) guide.createPriceLine({ price: v, color: '#484f58', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    }
+  });
+  chart.panes().forEach((p, i) => p.setStretchFactor(i ? 1 : 3.2));
+  ui = { chart, main, set };
+  chart.subscribeCrosshairMove((e) => { st.at = e.point && e.time != null ? e.time : null; legend(); });
+  chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 15) loadOlder(); });
+  fill();
+  chart.timeScale().setVisibleLogicalRange({ from: st.bars.length - Math.min(st.bars.length, box.clientWidth < 600 ? 60 : 140), to: st.bars.length + 4 });
+}
+
+function fill() {
+  st.ind = indicatorsOf(st.bars);
+  const time = st.bars.map((b) => b.t / 1000 + ZONE);
+  ui.main.setData(st.bars.map((b, i) => ({ time: time[i], open: b.o, high: b.h, low: b.l, close: b.c })));
+  for (const [series, get, color] of ui.set) {
+    const v = get(st.ind);
+    series.setData(time.map((t, i) => (Number.isFinite(v[i]) ? { time: t, value: v[i], ...(color ? { color: color(v[i]) } : {}) } : { time: t })));
+  }
+  legend();
+}
+
+/** 上方那几行读数：鼠标指着哪根就显示哪根，平时是最新一根 */
+function legend() {
+  const at = st.at == null ? -1 : st.bars.findIndex((b) => b.t / 1000 + ZONE === st.at);
+  const i = at < 0 ? st.bars.length - 1 : at;
+  const b = st.bars[i];
+  if (!b || !st.ind) return;
+  const n = digitsOf(b.c);
+  const f = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '--');
+  const one = (name, v, d, color) => `<span style="color:${color}">${name} ${f(v, d)}</span>`;
+  const { ema, macd, kdj, rsi } = st.ind;
+  const rows = [`开 ${f(b.o, n)}　高 ${f(b.h, n)}　低 ${f(b.l, n)}　收 ${f(b.c, n)}　<span class="${b.c >= b.o ? 'is-rise' : 'is-fall'}">${b.c >= b.o ? '+' : ''}${((b.c / b.o - 1) * 100).toFixed(2)}%</span>`];
+  if (st.on.ema) rows.push(EMAS.map((x, k) => one(`EMA${x}`, ema[k][i], n, LINES[k])).join(''));
+  if (st.on.macd) rows.push(one('MACD 快线', macd.dif[i], n + 1, LINES[0]) + one('慢线', macd.dea[i], n + 1, LINES[1]) + `<span>柱 ${f(macd.hist[i], n + 1)}</span>`);
+  if (st.on.kdj) rows.push(['k', 'd', 'j'].map((x, k) => one(x.toUpperCase(), kdj[x][i], 1, LINES[k])).join(''));
+  if (st.on.rsi) rows.push(one('RSI14', rsi[i], 1, LINES[2]));
+  $('coinChartLegend').innerHTML = rows.map((r) => `<div>${r}</div>`).join('');
+}
+
+async function load() {
+  const { symbol, tf } = st;
+  const turn = ++st.turn;
+  st.bars = [];
+  st.at = null;
+  st.ended = false;
+  drop();
+  $('coinChartLegend').innerHTML = '';
+  if (!symbol) return;
+  note('正在读 K 线…');
+  try {
+    const [mod, bars] = await Promise.all([lib || import('./chart-lib.js'), klines(symbol, tf)]);
+    lib = mod;
+    if (turn !== st.turn) return; // 读的时候又换了币或周期
+    if (bars.length < 2) { note('上线不久，K 线不够。'); return; }
+    st.bars = bars;
+    st.ended = bars.length < N;
+    note('');
+    build();
+  } catch (e) {
+    if (turn !== st.turn) return;
+    if (!e.status && e.name !== 'TimeoutError') console.warn('chart', symbol, e);
+    note(e.status === 400 ? '币安没有这个合约，没有图。' : 'K 线图没读到，稍后自动重试。');
+  }
+}
+
+/** 往左拖到头时补更早的 */
+async function loadOlder() {
+  if (st.older || st.ended || st.bars.length >= MAX || !ui) return;
+  st.older = true;
+  const { turn } = st;
+  try {
+    const old = await klines(st.symbol, st.tf, `&limit=${N}&endTime=${st.bars[0].t - 1}`);
+    if (turn !== st.turn || !ui) return;
+    st.ended = old.length < N;
+    if (!old.length) return;
+    const view = ui.chart.timeScale().getVisibleRange();
+    st.bars = mergeBars(old, st.bars);
+    fill();
+    if (view) ui.chart.timeScale().setVisibleRange(view);
+  } catch { /* 再拖一次会重试 */ } finally { st.older = false; }
+}
+
+const active = () => st.symbol && st.seen && !document.hidden && document.body.dataset.page === 'coin';
+let ticking = false;
+let failedAt = 0;
+async function tick() {
+  if (!active() || ticking) return;
+  const { turn } = st;
+  if (!st.bars.length) {
+    if (/重试/.test($('coinChartMsg').textContent) && Date.now() - failedAt > 30000) { failedAt = Date.now(); load(); }
+    return;
+  }
+  ticking = true;
+  try {
+    // 离开页面久了会缺几根，缺多少补多少
+    const ms = TFS.find(([k]) => k === st.tf)[2];
+    const gap = Math.ceil((Date.now() - st.bars.at(-1).t) / ms) + 1;
+    if (gap >= N) { ticking = false; load(); return; }
+    const fresh = await klines(st.symbol, st.tf, `&limit=${Math.max(2, gap)}`);
+    if (turn !== st.turn || !ui) return;
+    st.bars = mergeBars(st.bars, fresh);
+    fill();
+  } catch { /* 下一轮再试 */ } finally { ticking = false; }
+}
+
+function bar() {
+  const btn = (attr, k, name, on) => `<button type="button" class="tab-btn${on ? ' active' : ''}" aria-pressed="${on}" data-${attr}="${k}">${name}</button>`;
+  $('coinChartBar').innerHTML = `<div class="signal-tabs" role="group" aria-label="K 线周期">${TFS.map(([k, n]) => btn('ch-tf', k, n, k === st.tf)).join('')}</div>
+    <div class="signal-tabs" role="group" aria-label="指标和缩放">${PARTS.map(([k, n]) => btn('ch-on', k, n, st.on[k])).join('')}<button type="button" class="tab-btn" data-ch-zoom="0.7" aria-label="放大">＋</button><button type="button" class="tab-btn" data-ch-zoom="1.4" aria-label="缩小">－</button><button type="button" class="tab-btn" data-ch-now>回到最新</button></div>`;
+}
+
+export function showChart(symbol) {
+  if (symbol === st.symbol) return;
+  st.symbol = symbol;
+  load();
+}
+
+export function initChart() {
+  const box = $('coinChart');
+  if (!box) return;
+  bar();
+  $('coinChartBar').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const { chTf, chOn, chZoom } = b.dataset;
+    if (chZoom || 'chNow' in b.dataset) {
+      const ts = ui?.chart.timeScale();
+      const r = ts?.getVisibleLogicalRange();
+      if (!r) return;
+      if (!chZoom) ts.scrollToRealTime();
+      else ts.setVisibleLogicalRange({ from: r.to - Math.max(15, (r.to - r.from) * chZoom), to: r.to });
+      return;
+    }
+    if (chTf) st.tf = chTf;
+    else st.on[chOn] = !st.on[chOn];
+    try { localStorage.setItem(LS, JSON.stringify({ tf: st.tf, on: st.on })); } catch { /* 隐私模式 */ }
+    bar();
+    $('coinChartBar').querySelector(chTf ? `[data-ch-tf="${chTf}"]` : `[data-ch-on="${chOn}"]`)?.focus({ preventScroll: true });
+    if (chTf) load();
+    else if (ui) {
+      const view = ui.chart.timeScale().getVisibleLogicalRange();
+      build();
+      if (view) ui.chart.timeScale().setVisibleLogicalRange(view);
+    }
+  });
+  new IntersectionObserver((list) => { st.seen = list.at(-1).isIntersecting; if (st.seen) tick(); }).observe(box);
+  // 右上角换涨跌配色时跟着换
+  new MutationObserver(() => { if (ui) build(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-color'] });
+  setInterval(tick, 5000);
+}

@@ -306,8 +306,15 @@
         <span class="coin-out" id="coinOut"></span>
       </div>
       <p class="radar-when" id="coinTopBadge">正在读…</p>
-      <div class="signal-tabs coin-jump"><button type="button" class="tab-btn" data-jump="coinTop">概况</button><button type="button" class="tab-btn" data-jump="scalpBoard" id="coinJumpScalp">超短线</button><button type="button" class="tab-btn" data-jump="emaBoard">多周期策略</button><button type="button" class="tab-btn" data-jump="coinLevels" id="coinJumpLevels">点位</button></div>
-      <div class="coin-top-grid">
+      <div class="signal-tabs coin-jump"><button type="button" class="tab-btn" data-jump="coinChartBox">K 线图</button><button type="button" class="tab-btn" data-jump="coinGrid">概况</button><button type="button" class="tab-btn" data-jump="scalpBoard" id="coinJumpScalp">超短线</button><button type="button" class="tab-btn" data-jump="emaBoard">多周期策略</button><button type="button" class="tab-btn" data-jump="coinLevels" id="coinJumpLevels">点位</button></div>
+      <div class="panel coin-chart" id="coinChartBox">
+        <div id="coinChartBar"></div>
+        <div class="coin-chart-legend" id="coinChartLegend"></div>
+        <p class="radar-when" id="coinChartMsg" role="status"></p>
+        <div id="coinChart"></div>
+        <p class="radar-when">币安合约 K 线，北京时间，看得见时每 5 秒更新。左右拖动看历史，最右边一根还没收盘，数值会变。指标只供查看，不是开单信号。</p>
+      </div>
+      <div class="coin-top-grid" id="coinGrid">
         <div class="panel"><div class="panel-header"><h2>接下来可能怎么走</h2><span data-bt="技术评级"></span></div><div class="panel-body" id="coinOutlook"></div></div>
         <div class="panel"><div class="panel-header"><h2>资金费率和大户持仓</h2><span data-bt="资金费率"></span></div><div class="panel-body" id="coinPosition"></div></div>
         <div class="panel"><div class="panel-header"><h2>AI 信号模拟 · 近 3 天</h2><span data-bt="AI 信号模拟"></span></div><div class="panel-body" id="coinAi"></div></div>

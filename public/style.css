@@ -4316,7 +4316,7 @@ a.ai-tag { text-decoration: none; }
 .coin-out a { color: var(--blue); text-decoration: none; }
 .coin-out a:hover { text-decoration: underline; }
 .coin-jump { margin: 10px 0 0; }
-.coin-top, #scalpBoard, #emaBoard, #coinLevels { scroll-margin-top: 70px; }
+.coin-top, #coinChartBox, #coinGrid, #scalpBoard, #emaBoard, #coinLevels { scroll-margin-top: 70px; }
 body[data-coin-view="one"] #emaTempBar { display: none; }
 :is(#scalpBoard, #coinLevels, .coin-top, .coin-top .tab-btn)[hidden] { display: none; }
 @media (min-width: 1180px) {
@@ -4345,3 +4345,12 @@ body[data-coin-view="one"] #emaTempBar { display: none; }
 @media (max-width: 560px), (min-width: 1180px) and (max-width: 1500px) {
   .co-tfs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* 单币页 K 线图 */
+.coin-chart { margin-top: 12px; padding: 12px 14px; }
+#coinChartBar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; }
+#coinChartBar .signal-tabs { margin: 0; }
+.coin-chart-legend { margin: 10px 0 4px; font-size: 12px; line-height: 1.7; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.coin-chart-legend span { margin-right: 12px; }
+.coin-chart-legend .is-rise { color: var(--rise); }
+.coin-chart-legend .is-fall { color: var(--fall); }

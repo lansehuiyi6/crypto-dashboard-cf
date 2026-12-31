@@ -1,4 +1,5 @@
 /** 单币页最上面三块：接下来怎么走、资金费率和大户持仓、AI 信号时间线。只展示，不进共振、开仓资格和通知 */
+import { initChart, showChart } from './chart-live.js';
 import { contractInfo } from './fapi-shared.js';
 import { ago, esc, overviewState, pct, px } from './overview.js';
 import { LABELS, rate } from './rating-core.js';
@@ -199,6 +200,7 @@ export function showCoin(coin, symbol, watched = true) {
   if (coin !== now.coin) { more = false; $('coinWatchMsg').textContent = ''; }
   now = { coin, symbol: symbol || '', watched };
   paintCoin();
+  showChart(now.symbol);
   loadCoin().then(loadQuick);
 }
 
@@ -211,6 +213,7 @@ export async function resolveCoin(coin) {
 }
 
 export function initCoin(d) {
+  initChart();
   onWatch = d.watch;
   $('coinWatch')?.addEventListener('click', async () => {
     const { coin, symbol } = now;
