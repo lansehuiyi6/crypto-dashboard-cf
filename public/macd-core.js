@@ -68,3 +68,34 @@ export function macdRead(bars) {
       .map((e) => ({ type: e.type, name: NAMES[e.type][0], side: NAMES[e.type][1], ago: i - e.i })),
   };
 }
+
+/**
+ * 零轴回踩战法，每一轮（双线换到零轴另一边算新一轮）每种只做第一次：
+ * again：回撤死叉后快线没破零轴，再次金叉（俗称空中加油）
+ * break：同样的回撤，收盘突破回撤前的高点
+ * 做空镜像。stop 是回撤的最低 / 最高点。now 是还没走完的那一轮。
+ */
+export function macdPlays(bars) {
+  const { events, dif, dea } = macdEvents(bars);
+  const flips = new Map(events.filter((e) => /^zero/.test(e.type)).map((e) => [e.i, NAMES[e.type][1]]));
+  const plays = [];
+  let r = null;
+  for (let i = 1; i < bars.length; i++) {
+    if (flips.has(i)) { r = { side: flips.get(i), start: i, peak: -Infinity, stage: 'run' }; }
+    if (!r || r.stage === 'done') continue;
+    const s = r.side;
+    const hi = s > 0 ? bars[i].h : -bars[i].l;
+    const lo = s > 0 ? bars[i].l : -bars[i].h;
+    if (s * dif[i] <= 0) { r.stage = 'done'; r.why = 'zero'; continue; } // 快线破了零轴，这轮作废
+    if (r.stage === 'run') {
+      if (hi >= r.peak) { r.peak = hi; r.low = lo; } else r.low = Math.min(r.low, lo);
+      if (s * (dif[i] - dea[i]) < 0) { r.stage = 'back'; r.back = i; }
+      continue;
+    }
+    r.low = Math.min(r.low, lo);
+    const add = (type) => plays.push({ type, side: s, i, t: bars[i].t, peak: s * r.peak, stop: s * r.low });
+    if (!r.again && s * (dif[i] - dea[i]) > 0) { r.again = true; add('again'); }
+    if (s * bars[i].c > r.peak) { add('break'); r.stage = 'done'; r.why = 'break'; } else r.peak = Math.max(r.peak, hi);
+  }
+  return { plays, now: r && r.stage !== 'done' ? { side: r.side, stage: r.stage, again: !!r.again, peak: r.side * r.peak, stop: r.side * r.low } : null };
+}
