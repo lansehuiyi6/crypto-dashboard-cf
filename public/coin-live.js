@@ -5,6 +5,7 @@ import { ago, esc, overviewState, pct, px } from './overview.js';
 import { LABELS, rate } from './rating-core.js';
 import { liqLevels } from './liq-core.js';
 import { wallsOf } from './wall-core.js';
+import { macdRead } from './macd-core.js';
 import { digitsOf } from './chart-core.js';
 import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, shortRanges, sideText } from './coin-core.js';
 import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
@@ -61,6 +62,7 @@ async function read(symbol) {
     ranges: ranges(bars['1h'].map((b) => b.c)),
     rows: positionRows({ funding: prem && prem.nextFundingTime > 0 ? { rate: +prem.lastFundingRate, hours } : null, topPos, topAcc, all, taker, oi }),
     liq: m && oi15 ? liqLevels(m, oi15.map((x) => ({ t: x.timestamp, v: +x.sumOpenInterest }))) : null,
+    macd: [['15 分钟', m, 0.25], ['1 小时', bars['1h'], 1], ['4 小时', bars['4h'], 4], ['1 天', bars['1d'], 24]].map(([name, b, hours]) => ({ name, hours, r: b && macdRead(b) })),
     crowd: crowdNote(topPos, all),
     tracks: feats && trackSignals(symbol, m, feats),
     like: feats && probability(feats.at(-1)),
@@ -127,6 +129,24 @@ function positionHtml(d) {
       <p><strong>大户持仓、人数和主动买卖：</strong>币安只给近 30 天，检验的误差很大，看不出能预测涨跌。</p>
       <p><strong>聪明钱：</strong>还没有积累历史，没有检验过。</p>
       <p>把评级、资金费率、涨跌幅和波动一起交给模型，在没见过的 360 天里猜对 52%～54%，和一直猜"跌"差不多。</p>
+    </div></details>`;
+}
+
+const span = (n, hours) => { const h = n * hours; return n === 0 ? '刚收盘的这根' : h < 1 ? `${Math.round(h * 60)} 分钟前` : h < 48 ? `${Number(h.toFixed(1))} 小时前` : `${Math.round(h / 24)} 天前`; };
+function macdHtml(d) {
+  const rows = d.macd.map(({ name, hours, r }) => {
+    if (!r) return `<li><strong>${name}</strong><span>—</span><p>K 线没读到或不够，算不了。</p></li>`;
+    const zone = r.zone > 0 ? '水上' : r.zone < 0 ? '水下' : '正在穿零轴';
+    const list = r.list.map((x) => `<b class="${x.side > 0 ? 'is-long' : 'is-short'}">${x.name}</b>（${span(x.ago, hours)}）`).join('、');
+    return `<li><strong>${name}</strong><span class="${cls(r.zone + 2)}">${zone}<small>快线在慢线${r.over ? '上' : '下'}面</small></span><p>${r.cross ? `上次交叉：${r.cross.name}（${span(r.cross.ago, hours)}）。` : ''}${list ? `最近的形态：${list}` : '最近 60 根没有特别的形态。'}</p></li>`;
+  }).join('');
+  const top = d.macd[1].r?.list.find((x) => x.type === 'top_div' && x.ago < 24);
+  return `${top ? `<p class="co-hist"><strong class="is-short">1 小时顶背离，${span(top.ago, 1)}确认。</strong>检验里出现后 24 小时上涨的占 39.6%，平时 46.6%。偏向下跌，但优势很小，待观察。</p>` : ''}<ul class="co-pos">${rows}</ul>
+    <details class="ema-board-help" data-co-open="macd"><summary>这些形态是什么意思，准不准</summary><div class="ema-board-desc">
+      <p><strong>水上 / 水下：</strong>快线和慢线都在零轴上方 / 下方。<strong>高位死叉 / 低位金叉：</strong>交叉时离零轴的距离，在最近 200 根里排前 20%。</p>
+      <p><strong>顶背离：</strong>价格创了更高的高点，快线却比上次低一成以上。底背离相反。要等右边再走 3 根才能确认，所以会晚一点出现。</p>
+      <p><strong>检验：</strong>1 小时、4 小时和 1 天用 45 个币近 2 年，15 分钟用 16 个币 120 天，10 种形态各看两个时长，一共 80 组。<strong>绝大多数和平时没有区别</strong>，包括高位死叉、双线跌破零轴和底背离。高位死叉在 1 小时上，之后 4 小时平均反而略涨。</p>
+      <p><strong>只有 1 小时顶背离有点苗头：</strong>3,007 次，做空拿 24 小时，扣手续费平均 +0.36%，误差范围 -0.07% 到 +0.85%，没设止损，也没算资金费。换 6 种参数方向都一样，但 4 小时周期上没有。</p>
     </div></details>`;
 }
 
@@ -201,7 +221,7 @@ export function paintCoin() {
   $('coinOut').innerHTML = hit && hit.none ? '' : [['币安合约', `https://www.binance.com/zh-CN/futures/${s}`], ['TradingView 图表', `https://www.tradingview.com/chart/?symbol=BINANCE:${s}.P`], ['ValueScan', 'https://www.valuescan.io/AIGEMs']]
     .map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join('');
   const badge = $('coinTopBadge');
-  const parts = [['coinOutlook', outlookHtml], ['coinPosition', positionHtml], ['coinAi', aiHtml], ['coinLiq', liqHtml], ['coinWall', wallHtml]];
+  const parts = [['coinMacd', macdHtml], ['coinOutlook', outlookHtml], ['coinPosition', positionHtml], ['coinAi', aiHtml], ['coinLiq', liqHtml], ['coinWall', wallHtml]];
   if (!hit || !hit.at) {
     badge.textContent = hit && hit.error ? '没读到' : '正在读…';
     for (const [id] of parts) $(id).innerHTML = `<p class="radar-when">${hit && hit.error ? esc(hit.error) : '正在读…'}</p>`;

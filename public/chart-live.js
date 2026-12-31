@@ -1,6 +1,7 @@
 /** 单币页 K 线图：TradingView 开源图表库 + 币安合约 K 线，指标自己算。看得见时每 5 秒更新最后一根 */
 import { EMAS, digitsOf, indicatorsOf, mergeBars } from './chart-core.js';
 import { srLevels } from './sr-core.js';
+import { NAMES, NOTABLE, macdEvents } from './macd-core.js';
 import { volumeProfile } from './vp-core.js';
 import { vpPrimitive } from './vp-draw.js';
 
@@ -88,6 +89,7 @@ function build() {
     ui.vp = vpPrimitive(() => st.vp && { profile: st.vp, ...(st.range ? { from: time(st.range[0]), to: time(st.range[1]) } : {}) });
     main.attachPrimitive(ui.vp);
   }
+  if (st.on.macd) ui.marks = lib.createSeriesMarkers(main, []);
   chart.subscribeClick(pickBar);
   chart.subscribeCrosshairMove((e) => { st.at = e.point && e.time != null ? e.time : null; legend(); });
   chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 15) loadOlder(); if (!st.range) drawVp(); });
@@ -104,6 +106,7 @@ function fill() {
     series.setData(time.map((t, i) => (Number.isFinite(v[i]) ? { time: t, value: v[i], ...(color ? { color: color(v[i]) } : {}) } : { time: t })));
   }
   drawSr();
+  drawMacd();
   drawVp();
   legend();
 }
@@ -118,6 +121,19 @@ function drawSr() {
   ui.sr.forEach((x) => ui.main.removePriceLine(x));
   st.sr = srLevels(closed);
   ui.sr = st.sr.map((x) => ui.main.createPriceLine({ price: x.price, color: SR[x.side][0], lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `${SR[x.side][1]} ${x.n} 次` }));
+}
+
+/** MACD 形态标在确认的那根 K 线上，不往回挪，免得看着像提前知道；普通的金叉死叉太多，不标 */
+function drawMacd() {
+  if (!ui.marks) return;
+  const closed = st.bars.slice(0, -1);
+  const key = `${closed.length}|${closed.at(-1)?.t}`;
+  if (key === ui.macdKey) return;
+  ui.macdKey = key;
+  ui.marks.setMarkers(macdEvents(closed).events.filter((e) => NOTABLE.includes(e.type)).map((e) => {
+    const [name, side] = NAMES[e.type];
+    return { time: e.t / 1000 + ZONE, position: side < 0 ? 'aboveBar' : 'belowBar', shape: side < 0 ? 'arrowDown' : 'arrowUp', color: SR[-side][0], text: name.replace(/^水[上下]|双线/, ''), size: 0.8 };
+  }));
 }
 
 /** 成交量分布：选了一段就算那一段，没选就算屏幕上看得见的 */

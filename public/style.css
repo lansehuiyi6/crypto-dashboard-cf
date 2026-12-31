@@ -4293,6 +4293,8 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 .co-pos li > span { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .co-pos small { display: block; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 .co-pos p { font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
+.co-macd { margin-top: 12px; }
+.co-macd b { font-weight: 600; }
 .co-bar { display: block; height: 6px; margin-bottom: 5px; border-radius: 3px; overflow: hidden; background: rgba(var(--short-rgb), 0.55); }
 .co-bar b { display: block; height: 100%; background: var(--long); }
 @media (max-width: 900px) {
