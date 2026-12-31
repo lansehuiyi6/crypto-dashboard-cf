@@ -1,4 +1,5 @@
 /** 「反转」页：15 分钟和 1 小时两套。K 线用异动雷达那一份，不另外请求币安。不进共振、开仓资格和通知 */
+import { readApi } from './api.js';
 import { coinLink } from './coin-link.js';
 import { ago, esc, pct, px, tone } from './overview.js';
 import { pageJob } from './pages.js';
@@ -77,9 +78,7 @@ export function updateReversal(byCoin) {
 /** 定时扫描里市值前 50 的反转：只补成交额前 80 没覆盖到的币 */
 export async function loadReversalBoard() {
   const read = async (filter, side, key) => {
-    const res = await fetch(`/api/signals?filter=${filter}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return ((await res.json()).signals || []).filter((s) => s[key])
+    return ((await readApi(`/api/signals?filter=${filter}`)).signals || []).filter((s) => s[key])
       .map((s) => ({ symbol: s.symbol, side, price: s.price, h24: s.changes?.h24, agoH: Math.max(1, s[key].crossedAgoHours) }));
   };
   state.board = (await Promise.all([read('reversal', -1, 'reversal'), read('bottomReversal', 1, 'bottomReversal')])).flat();

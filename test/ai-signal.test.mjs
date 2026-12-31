@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BAR, WARMUP, probability, signalFeatures, trackSignals } from '../public/ai-signal-core.js';
 import { FEATURES, TREES } from '../public/ai-signal-model.js';
-import { eventText, statusHtml } from '../public/ai-signal-live.js';
+import { eventHtml, eventText, groupOf, sortLive, statusHtml, trackHtml } from '../public/ai-signal-live.js';
 
 const bar = (i, c, buy = 0.5, q = 1e5) => ({ t: i * BAR, c, h: c * 1.001, l: c * 0.999, q, buy: q * buy });
 // 有一点起伏的平静行情，避免波动为 0
@@ -81,4 +81,13 @@ test('只有一轮的开头标还在追踪 / 已结束，结束的按结束价�
   const [done] = run([100, 99, 94, 120]);
   assert.equal(text(done), '已结束 -6.0%');
   assert.equal(text(done, done.events.length - 1), '');
+});
+
+test('追踪卡按状态分组：保护本金排后面，其余按最近动静排；每条都带币名', () => {
+  const mk = (symbol, kind, t) => ({ symbol, at: 1, price: 1, now: 0.01, events: [{ kind, t, price: 1, d24: 0, net1h: 1, net24h: 1 }] });
+  const list = [mk('AUSDT', 'weak', 9), mk('BUSDT', 'alpha', 3), mk('CUSDT', 'gain', 5), mk('DUSDT', 'weak', 10)];
+  assert.deepEqual(sortLive(list).map((t) => t.symbol[0]), ['C', 'B', 'D', 'A']);
+  assert.deepEqual(list.map(groupOf), ['weak', 'live', 'gain', 'weak']);
+  assert.match(trackHtml(list[1]), /st-live/);
+  assert.match(eventHtml({ track: list[0], e: list[0].events[0] }), /#coin\/A"/);
 });

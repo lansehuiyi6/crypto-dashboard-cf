@@ -35,6 +35,7 @@ import { initRadar, loadRadar } from './radar-live.js';
 import { initStrips } from './tf-strip.js';
 import { loadReversalBoard } from './reversal-live.js';
 import { refreshOnOpen } from './scan-live.js';
+import { readApi } from './api.js';
 import { loadTokenNotice } from './token-notice.js';
 import { initPicks, loadPicks, paintPicks } from './picks.js';
 import { initValuescan, loadValuescan, paintValuescan } from './valuescan-live.js';
@@ -86,11 +87,7 @@ function clockText(ts) {
   return new Date(ts).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
 }
 
-async function fetchJSON(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return res.json();
-}
+const fetchJSON = (url) => readApi(url);
 
 function setPriceNote(text) {
   const bar = document.getElementById('priceBar');
@@ -1263,6 +1260,7 @@ async function mapPoolClient(items, concurrency, fn) {
 // 现货没有的币直接读合约。现货两个地址是同一份名单，一个说没有就不用再问另一个（它会干等 8 秒）
 const noSpot = new Set(['XAUUSDT']);
 let spotWorks = false; // 这次打开后，现货地址成功过
+const spotOk = new Set(); // 现货读到过的币，偶尔断一次不算「没有」
 
 async function fetchKlinesClient(symbol, interval, limit = KLINE_LIMIT) {
   const aliases = symbol === 'XAUUSDT' ? ['XAUUSDT', 'PAXGUSDT'] : [symbol];
@@ -1295,13 +1293,16 @@ async function fetchKlinesClient(symbol, interval, limit = KLINE_LIMIT) {
           continue;
         }
         const data = await res.json();
-        if (make === hosts[0]) spotWorks = true;
+        if (make === hosts[0]) { spotWorks = true; spotOk.add(sym); }
         if (Array.isArray(data) && data.length >= klineMinBars(interval, lim)) return data;
         if (Array.isArray(data) && data.length) short = true;
         lastErr = new Error('klines short');
       } catch (e) {
         // 现货没有这个币时，浏览器拿不到 400，只报 TypeError。别的币读得到，就说明是没有，不是断网
-        if (make === hosts[0] && spotWorks && e instanceof TypeError) skipSpot = true;
+        if (make === hosts[0] && spotWorks && e instanceof TypeError) {
+          skipSpot = true;
+          if (!spotOk.has(sym)) noSpot.add(sym); // 记住，下次不再问现货
+        }
         failed = true;
         lastErr = e;
       }
@@ -3725,7 +3726,7 @@ async function loadOwnSignals(filter, stage) {
   const cardsEl = document.getElementById('signalCards');
 
   if (!lastSignalData) {
-    summaryEl.innerHTML = '<div class="loading">等待定时扫描结果... (约每小时更新一次)</div>';
+    summaryEl.innerHTML = '<div class="loading">正在读取…</div>';
     cardsEl.innerHTML = '';
   }
 
@@ -3896,7 +3897,11 @@ async function loadOwnSignals(filter, stage) {
     });
   } catch (e) {
     console.warn('Signal engine fetch failed:', e.message);
-    summaryEl.innerHTML = `<div class="empty">信号引擎加载失败: ${e.message}</div>`;
+    // 已经有结果就留着，5 分钟后会再读
+    if (!lastSignalData) {
+      summaryEl.innerHTML = '<div class="empty">这次没读到，几秒后自动再试。</div>';
+      scheduleRetry(() => { if (currentPage() === 'engine') loadOwnSignals(); }, 'own');
+    }
   }
 }
 

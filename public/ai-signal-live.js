@@ -28,6 +28,13 @@ const KINDS = {
   weak: ['约 2 小时没有新的资金动静，注意保护本金', [['保护本金', 'warn']]],
   end: ['本轮追踪结束', [['追踪结束', 'end']]],
 };
+// 状态的颜色故意不用红绿：红绿留给涨跌，状态本身不代表之后会涨还是会跌
+const GROUPS = { live: '资金活跃', fomo: 'FOMO', gain: '上涨止盈', weak: '保护本金' };
+const GROUP_OF = { 'alpha-first': 'live', alpha: 'live', 'short-first': 'live', short: 'live', 'fomo-first': 'fomo', fomo: 'fomo', gain: 'gain', weak: 'weak', end: 'end' };
+export const groupOf = (t) => GROUP_OF[t.events.at(-1).kind];
+/** 还有动静的在前，保护本金的在后；同一组里最近有动静的在前 */
+export const sortLive = (tracks) => [...tracks].sort((a, b) => (groupOf(a) === 'weak') - (groupOf(b) === 'weak') || b.events.at(-1).t - a.events.at(-1).t || a.symbol.localeCompare(b.symbol));
+
 const FILTERS = [
   ['all', '全部', () => true],
   ['start', '首次异动', (k) => k === 'alpha-first' || k === 'short-first'],
@@ -62,7 +69,7 @@ export function statusHtml(track, e) {
 export function eventHtml({ track, e }, withCoin = true) {
   const { title, body } = eventText(track, e);
   const coin = coinOf(track.symbol);
-  return `<li class="ai-ev${Date.now() - e.t < 3600e3 ? ' is-new' : ''}">
+  return `<li class="ai-ev st-${GROUP_OF[e.kind]}">
     <time datetime="${new Date(e.t).toISOString()}">${esc(clock(e.t))}</time>
     <h4>${esc(title)}${statusHtml(track, e)}</h4>
     <p>${esc(body)}</p>
@@ -70,12 +77,12 @@ export function eventHtml({ track, e }, withCoin = true) {
   </li>`;
 }
 
-function trackHtml(t) {
+export function trackHtml(t) {
   const last = t.events.at(-1);
   const label = KINDS[last.kind][1][0][0];
-  return `<a class="ai-track" href="${coinHref(t.symbol)}">
+  return `<a class="ai-track st-${groupOf(t)}" href="${coinHref(t.symbol)}">
     <strong>${esc(coinOf(t.symbol))}</strong><span class="${tone(t.now)}">${pct(t.now * 100, 1)}</span>
-    <small>${esc(ago(t.at))}开始 · 最新：${label}</small></a>`;
+    <small><b class="ai-st">${label}</b> ${esc(ago(last.t))}</small><small>${esc(ago(t.at))}开始追踪</small></a>`;
 }
 
 const doneOf = (t) => ({ ...t, side: 1, entry: t.price, exitAt: t.end, move: t.exit / t.price - 1 });
@@ -141,7 +148,8 @@ async function pickCoin(text) {
 function paint() {
   const box = $('aiSignalBody');
   if (!box) return;
-  const live = state.tracks.filter((t) => !t.end && state.byCoin.has(t.symbol)).sort((a, b) => b.at - a.at);
+  const live = state.tracks.filter((t) => !t.end && state.byCoin.has(t.symbol));
+  const count = (g) => live.filter((t) => groupOf(t) === g).length;
   const done = endedToday(state.tracks.filter((t) => t.end && state.byCoin.has(t.symbol)).map(doneOf));
   const match = FILTERS.find(([k]) => k === state.kind)[2];
   const all = state.tracks.filter((t) => !state.coin || t.symbol === state.coin)
@@ -151,12 +159,13 @@ function paint() {
   const list = state.more ? all : all.slice(0, PAGE);
   box.innerHTML = `
     <h3>正在追踪 <small>${live.length} 个 · 百分比是开始追踪到现在的涨跌</small></h3>
-    <p class="radar-when">从成交额前 80 的合约里选：资金和量价像 ValueScan 会推送的就开始追踪，约 8 小时没有新动静或跌 5% 就移出。按开始时间排列，不代表看好程度。</p>
-    <div class="ai-tracks">${live.map(trackHtml).join('') || '<p class="pk-empty">现在没有正在追踪的币。</p>'}</div>
+    <p class="radar-when">从成交额前 80 的合约里选：资金和量价像 ValueScan 会推送的就开始追踪，约 8 小时没有新动静或跌 5% 就移出。</p>
+    <p class="ai-key">${Object.entries(GROUPS).map(([g, n]) => `<span class="st-${g}"><b class="ai-st">${n}</b> ${count(g)}</span>`).join('')}<small>颜色只表示最近一条是什么，不代表接下来涨跌。保护本金 = 约 2 小时没有新的资金动静，排在后面。</small></p>
+    <div class="ai-tracks">${sortLive(live).map(trackHtml).join('') || '<p class="pk-empty">现在没有正在追踪的币。</p>'}</div>
     <h3>24 小时内已结束 <small>${done.length} 个 · 按开始追踪时做多、追踪结束时平掉算</small></h3>
     ${doneSum(done)}<div class="ai-tracks is-done">${done.map(doneHtml).join('') || '<p class="pk-empty">没有。</p>'}</div>
     ${coinHtml()}<div class="signal-tabs">${FILTERS.map(([k, n]) => `<button type="button" class="tab-btn${state.kind === k ? ' active' : ''}" data-ai-kind="${k}">${n}</button>`).join('')}${state.coin ? `<button type="button" class="tab-btn active" data-ai-coin="">只看 ${esc(coinOf(state.coin))} ×</button>` : ''}</div>
-    <ol class="ai-line">${list.map(eventHtml).join('') || '<li class="ai-none">近 24 小时没有这类信号。</li>'}</ol>
+    <ol class="ai-line">${list.map((x) => eventHtml(x)).join('') || '<li class="ai-none">近 24 小时没有这类信号。</li>'}</ol>
     ${all.length > PAGE ? `<button type="button" class="tab-btn" data-ai-more>${state.more ? '收起' : `再看 ${all.length - PAGE} 条`}</button>` : ''}`;
 }
 
