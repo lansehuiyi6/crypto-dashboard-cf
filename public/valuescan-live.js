@@ -2,6 +2,7 @@
  * ValueScan 免费榜（观察区）：异动看涨 / 机会看涨 / 风险看跌。
  * 每个币旁边并排放本站策略看板对它的读数。只对照，不合并成新信号，不进共振和通知。
  */
+import { fold, isOpen as unfolded } from './fold.js';
 import { coinLink } from './coin-link.js';
 import { ago, chip, esc, pct, px, readCoin, tone } from './overview.js';
 
@@ -64,7 +65,8 @@ async function fetchRows() {
 }
 
 const inGroup = (g) => (rows || []).filter((r) => r.groups.includes(g.id));
-const shown = (g) => (open.has(g.id) ? inGroup(g) : inGroup(g).slice(0, TOP));
+// 收起的组不显示，也就不去读它的策略
+const shown = (g) => (!unfolded(`vs-${g.id}`) ? [] : open.has(g.id) ? inGroup(g) : inGroup(g).slice(0, TOP));
 
 function when(t) {
   if (!(t > 0)) return '--';
@@ -147,8 +149,8 @@ export function paintValuescan() {
     const all = inGroup(g);
     const more = all.length > TOP
       ? `<button type="button" class="vs-more" data-vs-more="${g.id}" aria-expanded="${open.has(g.id)}">${open.has(g.id) ? `只看前 ${TOP} 个` : `显示全部 ${all.length} 个`}</button>` : '';
-    return `<section class="vs-group"><h3><span class="is-${g.dir}">${g.name}</span><small>${all.length} 个</small></h3>
-      ${all.length ? shown(g).map((r) => rowHtml(r, g)).join('') : '<p class="vs-none">免费榜里现在没有</p>'}${more}</section>`;
+    return fold(`vs-${g.id}`, `<span class="is-${g.dir}">${g.name}</span> <small>${all.length} 个</small>`,
+      `${all.length ? shown(g).map((r) => rowHtml(r, g)).join('') : '<p class="vs-none">免费榜里现在没有</p>'}${more}`, 'vs-group');
   }).join('');
   if (key) {
     const el = key[0] ? box.querySelector(`[data-vs-more="${key[0]}"]`)
@@ -224,5 +226,13 @@ export function initValuescan(d) {
     paintValuescan();
     const msg = $('vsMsg');
     if (msg) msg.textContent = err || `${coin} 已加入短线策略看板，保留 24 小时。`;
+  });
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('cd:fold', (e) => {
+    if (!String(e.detail).startsWith('vs-') || !rows) return;
+    paintValuescan();
+    if (unfolded(e.detail)) readStrategies();
   });
 }

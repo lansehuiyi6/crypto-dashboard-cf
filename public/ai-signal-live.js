@@ -2,11 +2,12 @@
 import { coinHref, coinLink } from './coin-link.js';
 import { esc, pct, px, ago, tone } from './overview.js';
 import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
+import { fold, isPhone } from './fold.js';
 import { doneSum, endedToday, setDone } from './done.js';
 import { KLINES, parseBars } from './radar-core.js';
 
 const DAY = 24 * 3600 * 1000;
-const PAGE = 12;
+const pageSize = () => (isPhone() ? 5 : 12);
 const state = { tracks: [], at: 0, kind: 'all', coin: '', more: false, byCoin: new Map(), extra: new Map() };
 const $ = (id) => document.getElementById(id);
 const coinOf = (s) => s.replace(/USDT$/, '');
@@ -156,14 +157,18 @@ function paint() {
     .filter((t) => state.coin || state.byCoin.has(t.symbol))
     .flatMap((track) => track.events.filter((e) => match(e.kind)).map((e) => ({ track, e })))
     .sort((a, b) => b.e.t - a.e.t || b.track.events.indexOf(b.e) - a.track.events.indexOf(a.e));
+  const PAGE = pageSize();
   const list = state.more ? all : all.slice(0, PAGE);
+  const sorted = sortLive(live);
+  const busy = sorted.filter((t) => groupOf(t) !== 'weak');
+  const weak = sorted.filter((t) => groupOf(t) === 'weak');
   box.innerHTML = `
     <h3>正在追踪 <small>${live.length} 个 · 百分比是开始追踪到现在的涨跌</small></h3>
     <p class="radar-when">从成交额前 80 的合约里选：资金和量价像 ValueScan 会推送的就开始追踪，约 8 小时没有新动静或跌 5% 就移出。</p>
     <p class="ai-key">${Object.entries(GROUPS).map(([g, n]) => `<span class="st-${g}"><b class="ai-st">${n}</b> ${count(g)}</span>`).join('')}<small>颜色只表示最近一条是什么，不代表接下来涨跌。保护本金 = 约 2 小时没有新的资金动静，排在后面。</small></p>
-    <div class="ai-tracks">${sortLive(live).map(trackHtml).join('') || '<p class="pk-empty">现在没有正在追踪的币。</p>'}</div>
-    <h3>24 小时内已结束 <small>${done.length} 个 · 按开始追踪时做多、追踪结束时平掉算</small></h3>
-    ${doneSum(done)}<div class="ai-tracks is-done">${done.map(doneHtml).join('') || '<p class="pk-empty">没有。</p>'}</div>
+    <div class="ai-tracks">${busy.map(trackHtml).join('') || `<p class="pk-empty">${live.length ? '现在都是保护本金。' : '现在没有正在追踪的币。'}</p>`}</div>
+    ${weak.length ? fold('ai-weak', `保护本金 <small>${weak.length} 个</small>`, `<div class="ai-tracks">${weak.map(trackHtml).join('')}</div>`) : ''}
+    ${fold('ai-done', `24 小时内已结束 <small>${done.length} 个 · 按开始追踪时做多、追踪结束时平掉算</small>`, `${doneSum(done)}<div class="ai-tracks is-done">${done.map(doneHtml).join('') || '<p class="pk-empty">没有。</p>'}</div>`)}
     ${coinHtml()}<div class="signal-tabs">${FILTERS.map(([k, n]) => `<button type="button" class="tab-btn${state.kind === k ? ' active' : ''}" data-ai-kind="${k}">${n}</button>`).join('')}${state.coin ? `<button type="button" class="tab-btn active" data-ai-coin="">只看 ${esc(coinOf(state.coin))} ×</button>` : ''}</div>
     <ol class="ai-line">${list.map((x) => eventHtml(x)).join('') || '<li class="ai-none">近 24 小时没有这类信号。</li>'}</ol>
     ${all.length > PAGE ? `<button type="button" class="tab-btn" data-ai-more>${state.more ? '收起' : `再看 ${all.length - PAGE} 条`}</button>` : ''}`;

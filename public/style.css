@@ -3955,8 +3955,7 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 
 /* ValueScan 榜单：左边是榜单数据，右边是本站策略读数 */
 .vs-group { margin: 14px 0 0; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-secondary); overflow: hidden; }
-.vs-group h3 { display: flex; align-items: baseline; gap: 10px; padding: 10px 16px; font-size: 16px; background: var(--bg-tertiary); }
-.vs-group h3 small, .vs-coin small, .vs-facts small, .vs-facts dt { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
+.vs-coin small, .vs-facts small, .vs-facts dt { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
 .vs-group .is-long { color: var(--long); }
 .vs-group .is-short { color: var(--short); }
 .vs-row {
@@ -4367,3 +4366,27 @@ body[data-coin-view="one"] #emaTempBar { display: none; }
 .coin-chart-legend span { margin-right: 12px; }
 .coin-chart-legend .is-rise { color: var(--rise); }
 .coin-chart-legend .is-fall { color: var(--fall); }
+
+/* 可收起的块 */
+.fold > summary { cursor: pointer; font-size: 15px; font-weight: 600; padding: 8px 0; }
+.fold > summary small { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+.fold.panel > summary { padding: 0; list-style: none; }
+.fold.panel > summary::-webkit-details-marker { display: none; }
+.fold.panel > summary .panel-header b { font-size: 14px; }
+.fold.panel > summary .panel-header b::before { content: "▸ "; color: var(--text-secondary); }
+.fold.panel[open] > summary .panel-header b::before { content: "▾ "; }
+@media (max-width: 760px) {
+  .fold > summary { min-height: 44px; padding: 11px 0; }
+  .fold.panel > summary { padding: 0; }
+  /* 小链接和小按钮：外观不变，能点到的范围放大 */
+  a.coin-link, a.hl-addr, .btn-collapse { position: relative; }
+  a.coin-link::after, a.hl-addr::after, .btn-collapse::after { content: ""; position: absolute; inset: -10px -8px; }
+  .sig-strat-toggle { position: relative; }
+  .sig-strat-toggle::after { content: ""; position: absolute; inset: -8px 0; }
+  .hl-whale-coins { line-height: 2.4; }
+  .hl-whale-coins a.coin-link::after { inset: -9px -3px; }
+  .ema-notify-arm { min-height: 40px; }
+  .ema-notify-arm input { width: 18px; height: 18px; }
+}
+.vs-group.fold > summary { padding: 10px 16px; font-size: 16px; background: var(--bg-tertiary); }
+.vs-group.fold > summary small { font-size: 13px; }

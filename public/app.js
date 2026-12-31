@@ -1,3 +1,4 @@
+import './fapi-budget.js'; // 要最先加载：给币安请求计数
 import { coinLink, isCoin } from './coin-link.js';
 import {
   STRATEGY_SYMBOLS,

@@ -2,6 +2,7 @@
  * 异动雷达页面栏。浏览器直连币安 U 本位，历史从 K 线回补，不依赖定时扫描。
  * 独立栏：不写进共振 / 开仓资格 / 通知。
  */
+import { fold } from './fold.js';
 import { coinLink } from './coin-link.js';
 import {
   BAR_MS, KLINES, TYPES, adviceOf, episodes, features, freshRecord, mergeRows, normalMove, parseBars, trackRecord,
@@ -234,9 +235,9 @@ function recordHtml() {
   }).join('');
   const fr = freshRecord(state.eps);
   const one = (name, x) => `${name} ${x.n} 次${x.n >= 10 ? `，顺方向 ${Math.round(x.follow * 100)}%` : '，样本太少'}`;
-  return `<div class="radar-recs">${cells}</div>
+  return fold('radar-rec', '近 3 天各类异动的实际结果', `<div class="radar-recs">${cells}</div>
     <p class="radar-note">${one('独立启动', fr.fresh)}；${one('其余', fr.rest)}。</p>
-    <p class="radar-note">近 3 天触发满 4 小时的实际结果。「波动」是触发后 4 小时涨跌幅相对该币平时的倍数；「顺方向」在 50% 上下就说明它不能当方向信号用。</p>`;
+    <p class="radar-note">近 3 天触发满 4 小时的实际结果。「波动」是触发后 4 小时涨跌幅相对该币平时的倍数；「顺方向」在 50% 上下就说明它不能当方向信号用。</p>`);
 }
 
 function paint() {
@@ -264,10 +265,10 @@ function paint() {
   list.innerHTML = `
     <div class="panel"><div class="panel-header"><h2>进行中</h2><span class="panel-count">${act.length}</span></div>
       <div class="panel-body">${act.map(rowHtml).join('') || `<div class="empty">${state.filter.startsWith('go_') ? '现在没有符合的币' : '最近 4 小时没有触发'}</div>`}</div></div>
-    <div class="panel"><div class="panel-header"><h2>24 小时内已过</h2><span class="panel-count">${old.length}</span></div>
-      <div class="panel-body">${old.map(rowHtml).join('') || '<div class="empty">没有</div>'}</div></div>
-    <div class="panel done-panel"><div class="panel-header"><h2>试多 / 试空，24 小时内已结束</h2><span class="panel-count">${done.length}</span></div>
-      <div class="panel-body">${doneSum(done)}<div class="done-grid">${done.map(doneRow).join('') || '<div class="empty">没有</div>'}</div></div></div>`;
+    ${fold('radar-old', `<span class="panel-header"><b>24 小时内已过</b><span class="panel-count">${old.length}</span></span>`,
+    `<div class="panel-body">${old.map(rowHtml).join('') || '<div class="empty">没有</div>'}</div>`, 'panel')}
+    ${fold('radar-done', `<span class="panel-header"><b>试多 / 试空，24 小时内已结束</b><span class="panel-count">${done.length}</span></span>`,
+    `<div class="panel-body">${doneSum(done)}<div class="done-grid">${done.map(doneRow).join('') || '<div class="empty">没有</div>'}</div></div>`, 'panel done-panel')}`;
   $('radarStats').textContent = `试多：${backtestLine('异动试多')}。试空：${backtestLine('异动试空')}。`;
   watchStrips('radarList');
   $('radarBoth').innerHTML = overlapHtml();
