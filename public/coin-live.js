@@ -3,7 +3,7 @@ import { initChart, showChart } from './chart-live.js';
 import { contractInfo } from './fapi-shared.js';
 import { ago, esc, overviewState, pct, px } from './overview.js';
 import { LABELS, rate } from './rating-core.js';
-import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, sideText } from './coin-core.js';
+import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, shortRanges, sideText } from './coin-core.js';
 import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
 import { eventHtml } from './ai-signal-live.js';
 import { KLINES, parseBars } from './radar-core.js';
@@ -84,10 +84,12 @@ function outlookHtml(d) {
   const all = { ...d.ratings, ...(q && Date.now() - q.at < QUICK_OLD ? q.ratings : {}) };
   const r = all[tf];
   const lean = leanOf(LONG.map((x) => d.ratings[x.tf]));
-  const span = d.ranges.map((x) => `<li><small>未来 ${x.h} 小时</small><strong>${px(x.lo)} ～ ${px(x.hi)}</strong><span>${x.down.toFixed(1)}% ～ +${x.pct.toFixed(1)}%</span></li>`).join('');
+  const near = q && Date.now() - q.at < QUICK_OLD ? q.ranges : [];
+  const deg = (v) => (Math.abs(v) < 1 ? 2 : 1);
+  const span = [...near, ...d.ranges].map((x) => `<li><small>未来 ${x.name}</small><strong>${px(x.lo)} ～ ${px(x.hi)}</strong><span>${x.down.toFixed(deg(x.down))}% ～ +${x.pct.toFixed(deg(x.pct))}%</span><span class="co-half">一半时候在 ${px(x.half.lo)} ～ ${px(x.half.hi)}</span></li>`).join('');
   return `<p class="co-lean"><strong class="${lean?.dir === 'up' ? 'is-long' : lean?.dir === 'down' ? 'is-short' : ''}">${lean ? lean.text : 'K 线不够，判断不了'}</strong><span>看 1 小时、4 小时和 1 天。这是现在的走势，不是预测。检验过 45 个币近 2 年，接下来涨还是跌，这些指标分不出来，别只凭它开单。${now.coin === 'XAU' ? '黄金没有单独检验过。' : ''}</span></p>
     <h3>价格大概会落在哪里</h3>
-    ${span ? `<ul class="co-span">${span}</ul><p class="radar-when">按最近 7 天的波动算，检验过的 45 个币约 80% 的时候落在这个范围里，另外约 20% 会超出。新币和暴涨暴跌的币可能更不准。只说幅度，不说方向。</p>` : '<p class="radar-when">上线不满 7 天，算不了。</p>'}
+    ${span ? `<ul class="co-span">${span}</ul><p class="radar-when">大字是约 80% 的时候会落在的范围，下面是更窄、但只有一半把握的范围。说的是到时间那一刻的价格，中途可能碰到更远。15 分钟和 1 小时用 16 个币 120 天检验，4 小时和 24 小时用 45 个币近 2 年。行情突然变剧烈、新币会更不准。只说幅度，不说方向。</p>` : '<p class="radar-when">上线不满 7 天，算不了。</p>'}
     <h3>技术评级</h3>
     <div class="co-tfs" role="group" aria-label="评级周期">${TFS.map((x) => `<button type="button" class="tab-btn${x.tf === tf ? ' active' : ''}" aria-pressed="${x.tf === tf}" data-co-tf="${x.tf}">${x.name}<b class="${all[x.tf] ? cls(all[x.tf].bucket) : ''}">${all[x.tf] ? LABELS[all[x.tf].bucket] : '…'}</b></button>`).join('')}</div>
     ${r ? `<div class="cg-row">${gauge('震荡指标', r.osc)}${gauge('综合', r)}${gauge('均线', r.ma)}</div>
@@ -188,7 +190,8 @@ export async function loadQuick() {
   quickBusy.add(symbol);
   try {
     const got = await Promise.all(SHORT.map((t) => quiet(get(`/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${t.tf}&limit=499`))));
-    if (got.some(Boolean)) quick.set(symbol, { at: Date.now(), ratings: Object.fromEntries(SHORT.map((t, i) => [t.tf, got[i] && rate(toBars(got[i]))])) });
+    const five = got[SHORT.findIndex((t) => t.tf === '5m')];
+    if (got.some(Boolean)) quick.set(symbol, { at: Date.now(), ratings: Object.fromEntries(SHORT.map((t, i) => [t.tf, got[i] && rate(toBars(got[i]))])), ranges: five ? shortRanges(toBars(five).map((b) => b.c)) : [] });
   } finally {
     quickBusy.delete(symbol);
     if (now.symbol === symbol) paintCoin();

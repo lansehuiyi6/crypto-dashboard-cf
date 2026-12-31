@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bucketOf, ema, rate, rateSeries, rsi, sma } from '../public/rating-core.js';
-import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote } from '../public/coin-core.js';
+import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, shortRanges } from '../public/coin-core.js';
 
 const walk = (n, step, seed = 7) => {
   let c = 100; let s = seed;
@@ -69,4 +69,14 @@ test('持仓读数：费率折算到 8 小时再判断，缺哪项就不显示�
   assert.match(rows[3].value, /-10\.0%/);
   assert.match(crowdNote(two(0.5, 0.6), two(0.5, 0.4)), /相反/);
   assert.equal(crowdNote(null, two(1, 1)), '');
+});
+
+test('15 分钟和 1 小时的区间：越短越窄，一半把握的更窄，K 线不够就不给', () => {
+  const c = Array.from({ length: 498 }, (_, i) => 100 * (1 + 0.001 * (i % 2)));
+  const [m15, h1] = shortRanges(c);
+  assert.equal(m15.name, '15 分钟');
+  assert.ok(m15.pct < h1.pct && m15.half.pct < m15.pct && h1.half.pct < h1.pct);
+  assert.ok(Math.abs(m15.pct - 1.077 * Math.sqrt(3) * 0.1) < 0.002);
+  assert.ok(m15.lo < m15.half.lo && m15.half.lo < c.at(-1) && c.at(-1) < m15.half.hi);
+  assert.deepEqual(shortRanges(c.slice(-480)), []);
 });

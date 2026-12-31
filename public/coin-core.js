@@ -12,23 +12,30 @@ export const TFS = [
   { tf: '4h', name: '4 小时', ahead: '24 小时', base: 47.0, win: [49.7, 48.9, 44.2, 44.5, 46.3], avg: [-0.16, 0.00, -0.23, -0.07, 0.39] },
   { tf: '1d', name: '1 天', ahead: '3 天', base: 42.9, win: [52.1, 41.7, 39.9, 42.3, 40.8], avg: [0.59, -0.80, -0.60, -0.05, 1.05] },
 ];
-// 前一年定的倍数，后一年检验：24 小时落在区间里的占 80.0%，4 小时占 80.5%
-const SPAN = [[4, 1.101], [24, 1.198]];
+// 倍数用前一半历史定、后一半检验（docs/STRATEGIES.md 第 25、31 节）。k 是 80% 区间，half 是 50% 区间；n 是多少根
+const LONG_SPAN = [{ name: '4 小时', n: 4, k: 1.101, half: 0.521 }, { name: '24 小时', n: 24, k: 1.198, half: 0.579 }];
+const SHORT_SPAN = [{ name: '15 分钟', n: 3, k: 1.077, half: 0.521 }, { name: '1 小时', n: 12, k: 1.066, half: 0.511 }];
 export const LOOKBACK = 168;
+const SHORT_BACK = [24, 144, 480]; // 2、12、40 小时的 5 分钟 K，三段平均：既跟得上刚变剧烈的时候，又不会太跳
 
-/** 最近 7 天的小时波动推出的 80% 区间。closes 是已收盘的 1 小时收盘价 */
-export function ranges(closes) {
-  if (closes.length <= LOOKBACK) return [];
-  const c = closes.slice(-LOOKBACK - 1);
-  let s = 0;
-  for (let i = 1; i < c.length; i++) s += Math.log(c[i] / c[i - 1]) ** 2;
-  const vol = Math.sqrt(s / LOOKBACK);
-  const last = c.at(-1);
-  return SPAN.map(([h, k]) => {
-    const w = k * vol * Math.sqrt(h);
-    return { h, lo: last * Math.exp(-w), hi: last * Math.exp(w), pct: (Math.exp(w) - 1) * 100, down: (Math.exp(-w) - 1) * 100 };
-  });
+function spans(closes, backs, list) {
+  if (closes.length <= Math.max(...backs)) return [];
+  const last = closes.at(-1);
+  const meanSq = (n) => {
+    const c = closes.slice(-n - 1);
+    let s = 0;
+    for (let i = 1; i < c.length; i++) s += Math.log(c[i] / c[i - 1]) ** 2;
+    return s / n;
+  };
+  const vol = Math.sqrt(backs.reduce((s, n) => s + meanSq(n), 0) / backs.length);
+  const range = (w) => ({ lo: last * Math.exp(-w), hi: last * Math.exp(w), pct: (Math.exp(w) - 1) * 100, down: (Math.exp(-w) - 1) * 100 });
+  return list.map(({ name, n, k, half }) => ({ name, ...range(k * vol * Math.sqrt(n)), half: range(half * vol * Math.sqrt(n)) }));
 }
+
+/** 未来 4 小时、24 小时。closes 是已收盘的 1 小时收盘价 */
+export const ranges = (closes) => spans(closes, [LOOKBACK], LONG_SPAN);
+/** 未来 15 分钟、1 小时。closes 是已收盘的 5 分钟收盘价 */
+export const shortRanges = (closes) => spans(closes, SHORT_BACK, SHORT_SPAN);
 
 /** 几个周期的评级合成一句「现在偏哪边」；周期之间打架就直说 */
 export function leanOf(list) {
