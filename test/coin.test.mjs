@@ -44,6 +44,7 @@ test('K 线太少不评；分档边界', () => {
 test('区间：波动越大越宽，24 小时比 4 小时宽，历史不够不给', () => {
   const [a, b] = ranges(walk(200, 0).map((x) => x.c));
   assert.ok(a.lo < b.hi && b.pct > a.pct && a.lo > b.lo);
+  assert.ok(b.down < 0 && b.down > -b.pct); // 跌幅比涨幅小，不能写成对称的 ±
   assert.deepEqual(ranges([1, 2, 3]), []);
 });
 test('周期打架时不说偏多偏空', () => {

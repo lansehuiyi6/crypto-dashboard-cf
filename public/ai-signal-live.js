@@ -1,4 +1,5 @@
 /** 异动页「AI 信号模拟」时间线。K 线直接用异动雷达那一份，不另外请求币安。不进共振、开仓资格和通知 */
+import { coinHref, coinLink } from './coin-link.js';
 import { esc, pct, px, ago, tone } from './overview.js';
 import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
 import { doneSum, endedToday, setDone } from './done.js';
@@ -65,22 +66,22 @@ export function eventHtml({ track, e }, withCoin = true) {
     <time datetime="${new Date(e.t).toISOString()}">${esc(clock(e.t))}</time>
     <h4>${esc(title)}${statusHtml(track, e)}</h4>
     <p>${esc(body)}</p>
-    <div class="ai-tags">${withCoin ? `<button type="button" class="ai-tag is-coin" data-ai-coin="${esc(track.symbol)}" title="只看 ${esc(coin)} 的时间线">${esc(coin)}</button>` : ''}${KINDS[e.kind][1].map(([t, c]) => `<span class="ai-tag is-${c}">${t}</span>`).join('')}<span class="ai-tag">合约</span></div>
+    <div class="ai-tags">${withCoin ? `${coinLink(track.symbol, 'ai-tag is-coin')}` : ''}${KINDS[e.kind][1].map(([t, c]) => `<span class="ai-tag is-${c}">${t}</span>`).join('')}<span class="ai-tag">合约</span></div>
   </li>`;
 }
 
 function trackHtml(t) {
   const last = t.events.at(-1);
   const label = KINDS[last.kind][1][0][0];
-  return `<button type="button" class="ai-track" data-ai-coin="${esc(t.symbol)}" aria-pressed="${state.coin === t.symbol}">
+  return `<a class="ai-track" href="${coinHref(t.symbol)}">
     <strong>${esc(coinOf(t.symbol))}</strong><span class="${tone(t.now)}">${pct(t.now * 100, 1)}</span>
-    <small>${esc(ago(t.at))}开始 · 最新：${label}</small></button>`;
+    <small>${esc(ago(t.at))}开始 · 最新：${label}</small></a>`;
 }
 
 const doneOf = (t) => ({ ...t, side: 1, entry: t.price, exitAt: t.end, move: t.exit / t.price - 1 });
-const doneHtml = (t) => `<button type="button" class="ai-track" data-ai-coin="${esc(t.symbol)}" aria-pressed="${state.coin === t.symbol}">
+const doneHtml = (t) => `<a class="ai-track" href="${coinHref(t.symbol)}">
     <strong>${esc(coinOf(t.symbol))}</strong><span class="${tone(t.move)}">${pct(t.move * 100, 1)}</span>
-    <small>${esc(ago(t.exitAt))}结束 · ${/5%/.test(t.events.at(-1).why) ? '跌了 5%' : '8 小时没动静'}</small><small>${px(t.entry)} → ${px(t.exit)}</small></button>`;
+    <small>${esc(ago(t.exitAt))}结束 · ${/5%/.test(t.events.at(-1).why) ? '跌了 5%' : '8 小时没动静'}</small><small>${px(t.entry)} → ${px(t.exit)}</small></a>`;
 
 /** 选中一个币时的说明：在不在追踪、现在离触发还差多少 */
 function coinHtml() {

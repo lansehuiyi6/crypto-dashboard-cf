@@ -2,6 +2,7 @@
  * ValueScan 免费榜（观察区）：异动看涨 / 机会看涨 / 风险看跌。
  * 每个币旁边并排放本站策略看板对它的读数。只对照，不合并成新信号，不进共振和通知。
  */
+import { coinLink } from './coin-link.js';
 import { ago, chip, esc, pct, px, readCoin, tone } from './overview.js';
 
 const URL_DIRECT = 'https://api.valuescan.ai/api/ai-choose/zones/observation/page';
@@ -118,7 +119,7 @@ function actionHtml(coin) {
 function rowHtml(r, g) {
   const now = r.from > 0 && r.price > 0 ? (r.price / r.from - 1) * 100 : null;
   return `<article class="vs-row">
-    <div class="vs-coin">${r.icon ? `<img src="${esc(r.icon)}" alt="" width="28" height="28" loading="lazy">` : ''}<div><strong>${esc(r.coin)}</strong><small>${px(r.price)} <span class="${tone(r.chg)}">24h ${pct(r.chg)}</span></small></div></div>
+    <div class="vs-coin">${r.icon ? `<img src="${esc(r.icon)}" alt="" width="28" height="28" loading="lazy">` : ''}<div><strong>${coinLink(r.coin)}</strong><small>${px(r.price)} <span class="${tone(r.chg)}">24h ${pct(r.chg)}</span></small></div></div>
     <dl class="vs-facts">
       <div><dt>首次推送</dt><dd>${esc(when(r.at))}<small>${r.at > 0 ? ago(r.at) : ''}</small></dd></div>
       <div><dt>推送后到现在</dt><dd><span class="${tone(now)}">${pct(now)}</span><small>推送价 ${px(r.from)}</small></dd></div>

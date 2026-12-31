@@ -1,3 +1,4 @@
+import { coinLink, isCoin } from './coin-link.js';
 import {
   STRATEGY_SYMBOLS,
   evaluateEmaTrendStrategy,
@@ -24,7 +25,7 @@ import { initOverview, overviewState, updateOverview, ago, isScanOld, esc, level
 import { getStudyReads, loadStudyReads } from './creator-live.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { backtestLine, backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
-import { initCoin, loadCoin, paintCoin, showCoin } from './coin-live.js';
+import { initCoin, loadCoin, paintCoin, resolveCoin, showCoin } from './coin-live.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint, showPb80Last } from './pb80-live.js';
 import { loadPb80Record } from './pb80-record.js';
 
@@ -1111,21 +1112,21 @@ function ltfFromKlines(klines, coin, interval) {
   return evaluateLtfPulse(klines, coin, { interval });
 }
 
-function enrichBoardMacdKdj(board) {
+function enrichBoardMacdKdj(board, coins = Object.keys(getStrategySymbolMap())) {
   for (const tf of EXEC_INTERVALS) {
-    for (const coin of Object.keys(getStrategySymbolMap())) {
+    for (const coin of coins) {
       const row = board[tf] && board[tf][coin];
       if (!row || !row.macdKdj) continue;
       row.macdKdjView = annotateMacdKdjContext(row.macdKdj, board['4h']?.[coin], board['1d']?.[coin]);
     }
   }
-  enrichBoardKeltnerAdx(board);
-  enrichBoardLtf(board, Object.keys(getStrategySymbolMap()));
+  enrichBoardKeltnerAdx(board, coins);
+  enrichBoardLtf(board, coins);
 }
 
-function enrichBoardKeltnerAdx(board) {
+function enrichBoardKeltnerAdx(board, coins) {
   if (!board) return;
-  for (const coin of Object.keys(getStrategySymbolMap())) {
+  for (const coin of coins) {
     const row15 = board['15m'] && board['15m'][coin];
     const row1h = board['1h'] && board['1h'][coin];
     const adx1h = row1h && row1h.adx;
@@ -2360,22 +2361,50 @@ function renderOneEmaCard(data, coin, kind = 'fixed', meta = null) {
 let coinView = 'BTC';
 const inCoinView = (coin) => coinView === 'ALL' || coin === coinView;
 
+const isGuest = () => coinView !== 'ALL' && !getStrategySymbolMap()[coinView];
+const guest = { coin: '', board: null, busy: false };
+
+/** 没关注的币也算一遍多周期策略；单独放一份，不进首页和通知 */
+async function loadGuest() {
+  if (!isGuest() || guest.busy) return;
+  const coin = coinView;
+  if (guest.coin !== coin) Object.assign(guest, { coin, board: null });
+  guest.busy = true;
+  try {
+    const board = guest.board || {};
+    await fetchSymbolIntoBoard(board, coin, `${coin}USDT`, false, getKlinesInMemory);
+    if (guest.coin === coin) { enrichBoardMacdKdj(board, [coin]); guest.board = board; }
+  } finally { guest.busy = false; }
+  if (coinView === coin) renderEmaCards(lastEmaBoard);
+  else loadGuest().catch(() => {});
+}
+
 function renderCoinPicker() {
   const box = document.getElementById('coinPicker');
   if (!box) return;
   const coins = Object.keys(getStrategySymbolMap());
-  if (coinView !== 'ALL' && !coins.includes(coinView)) coinView = coins[0];
+  // 从别的页点进来的币不必先关注，临时排在最后
+  if (isGuest()) coins.push(coinView);
   const html = [...coins, 'ALL'].map((c) => `<a href="#coin/${escAttr(c)}"${c === coinView ? ' aria-current="true"' : ''}>${c === 'ALL' ? '全部' : escText(c)}</a>`).join('');
   if (box.dataset.html === html) return;
   box.dataset.html = html;
   box.innerHTML = html;
+  // 手机上这一排可以横向滚动，选中的要看得见
+  const on = box.querySelector('[aria-current]');
+  if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - 60;
 }
 
 function renderCoinPage() {
   renderCoinPicker();
   document.body.dataset.coinView = coinView === 'ALL' ? 'all' : 'one';
-  showCoin(coinView, coinView === 'ALL' ? '' : getStrategySymbolMap()[coinView]);
-  if (lastEmaBoard) renderEmaCards(lastEmaBoard);
+  const extra = isGuest();
+  document.getElementById('scalpBoard').hidden = coinView !== 'ALL' && !SCALP_SYMBOLS[coinView];
+  document.getElementById('coinJumpScalp').hidden = !SCALP_SYMBOLS[coinView];
+  document.getElementById('coinLevels').hidden = extra;
+  document.getElementById('coinJumpLevels').hidden = extra;
+  showCoin(coinView, coinView === 'ALL' ? '' : getStrategySymbolMap()[coinView] || `${coinView}USDT`, !extra);
+  if (lastEmaBoard || extra) renderEmaCards(lastEmaBoard);
+  if (extra) loadGuest().catch(() => {});
   renderScalpBoard();
   renderShortSignalCards();
 }
@@ -2384,6 +2413,13 @@ function renderEmaCards(data) {
   const box = document.getElementById('emaCards');
   if (!box || currentPage() !== 'coin') return;
   renderCoinPicker();
+  if (isGuest()) {
+    const ready = guest.coin === coinView && guest.board;
+    const any = ready && BOARD_INTERVALS.some((tf) => guest.board[tf] && guest.board[tf][coinView]);
+    box.innerHTML = any ? `<div class="ema-cards">${renderOneEmaCard(guest.board, coinView, 'guest')}</div>`
+      : `<div class="empty">${ready ? '没读到 K 线，算不了。' : '正在计算这个币的多周期策略…'}</div>`;
+    return;
+  }
   const fixed = Object.keys(STRATEGY_SYMBOLS).filter(inCoinView);
   const pinned = listPinnedPairs().filter((p) => inCoinView(p.coin));
   const temps = listTempPairs().filter((p) => inCoinView(p.coin));
@@ -3971,7 +4007,6 @@ function renderSignalCard(sig) {
   const bullPct = Math.round(bb.bullish * 100);
   const bearPct = Math.round(bb.bearish * 100);
 
-  const href = `https://www.coingecko.com/en/coins/${sig.id}`;
   const key = signalCacheKey(sig);
   const stratEntry = signalStrategyByKey.get(key);
   const expanded = expandedSignalKeys.has(key);
@@ -3982,7 +4017,7 @@ function renderSignalCard(sig) {
         <div class="signal-card-id">
           ${sig.image ? `<img class="signal-token-icon" src="${sig.image}" alt="" onerror="this.style.display='none'">` : ''}
           <div>
-            <a class="signal-token-symbol" href="${href}" target="_blank" rel="noopener">${sig.symbol || '?'}</a>
+            ${coinLink(sig.symbol || '?', 'signal-token-symbol')}
             <div class="signal-token-name">${sig.name || ''}</div>
           </div>
         </div>
@@ -4136,15 +4171,21 @@ setTimeout(() => pageJob('home', 15 * 60000, loadPb80Record), 45000);
 pageJob('radar', 180000, loadValuescan);
 pageJob('engine', 300000, () => loadOwnSignals());
 pageJob('coin', 300000, loadMarketSignals);
-initCoin();
+initCoin({ watch: async (coin, symbol) => { const err = await addTempPair({ coin, symbol }, { jump: false }); if (!err) renderCoinPage(); return err; } });
+pageJob('coin', 60000, loadGuest);
 pageJob('coin', 60000, async () => { await loadCoin(); paintCoin(); });
 pageJob('money', 60000, fetchGoldPrice);
 pageJob('study', 60000, () => window.loadCreatorStudy?.());
 onPage((page, arg) => {
   if (page === 'home') { updateOverview(); paintPicks(); }
   if (page === 'coin') {
-    coinView = (arg || coinView).toUpperCase();
+    const want = (arg || coinView).toUpperCase();
+    coinView = want === 'ALL' || isCoin(want) ? want : 'BTC';
     renderCoinPage();
+    if (isGuest()) {
+      const from = coinView;
+      resolveCoin(from).then((real) => { if (real !== from && coinView === from) location.replace(`#coin/${encodeURIComponent(real)}`); });
+    }
   }
 });
 updateOverview({ symbols: getStrategySymbolMap(), scalpCoins: Object.keys(SCALP_SYMBOLS) });

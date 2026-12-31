@@ -9,6 +9,7 @@
  * 明细在 data/creator-study/studied.json。
  */
 
+import { coinLink } from './coin-link.js';
 import { backtestLine } from './backtest.js';
 import { evaluateLevels } from './levels-core.js';
 import { M15, evaluateEmaTrend } from './trend-core.js';
@@ -853,7 +854,7 @@ function cardHtml(m, read, obs) {
   const cls = read.signal === 'skip' ? '' : ` signal-${read.signal}`;
   return `<div class="cs-card${cls}">
     <div class="cs-card-h">
-      <span class="cs-sym">${esc(m.sym)}</span>
+      ${coinLink(m.sym, 'cs-sym')}
       <span class="cs-px">${fmtPx(m.last)}</span>
       <span class="strategy-tag ${tagClass(read.signal)}">${esc(read.label)}</span>
       ${obs ? `<span class="strategy-tag is-obs ${tagClass(obs.signal)}">${esc(obs.label)}</span>` : ''}

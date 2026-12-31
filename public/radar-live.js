@@ -2,6 +2,7 @@
  * 异动雷达页面栏。浏览器直连币安 U 本位，历史从 K 线回补，不依赖定时扫描。
  * 独立栏：不写进共振 / 开仓资格 / 通知。
  */
+import { coinLink } from './coin-link.js';
 import {
   BAR_MS, KLINES, TYPES, adviceOf, episodes, features, freshRecord, mergeRows, normalMove, parseBars, trackRecord,
 } from './radar-core.js';
@@ -187,7 +188,7 @@ function rowHtml(ep) {
     + flags(ep).map(([t, tip]) => `<span class="radar-flag" title="${esc(tip)}">${esc(t)}</span>`).join('');
   return `<article class="radar-row${ep.active ? ' is-active' : ''}">
     <div class="radar-row-h">
-      <a class="radar-sym" href="https://www.binance.com/zh-CN/futures/${esc(ep.symbol)}" target="_blank" rel="noopener">${esc(coinOf(ep.symbol))}</a>
+      ${coinLink(ep.symbol, 'radar-sym')}
       <span class="strategy-tag watch" title="${esc(type.text)}">${type.label}${ep.strong ? ' · 强' : ''}</span>
       ${ep.hits > 1 ? `<span class="radar-hits" title="这一段里反复触发的次数">×${ep.hits}</span>` : ''}
       <span class="radar-now ${tone(ep.now)}" title="现价相对首次触发价">${pct(ep.now)}</span>
@@ -217,7 +218,7 @@ function overlapHtml() {
     const side = ep.side > 0 ? 'long' : ep.side < 0 ? 'short' : '';
     const match = !side ? '雷达没有方向' : side === g.dir ? '方向相同' : '方向相反';
     const first = r.at > 0 && Math.abs(ep.t - r.at) > BAR_MS ? (ep.t < r.at ? '雷达先出现' : 'ValueScan 先出现') : '几乎同时';
-    return `<li><strong>${esc(r.coin)}</strong><span class="strategy-tag watch">${TYPES[ep.type].label}</span>
+    return `<li><strong>${coinLink(ep.symbol, '', r.coin)}</strong><span class="strategy-tag watch">${TYPES[ep.type].label}</span>
       <span>雷达 ${esc(ago(ep.t))}</span><span>ValueScan ${esc(g.name)} ${r.at > 0 ? esc(ago(r.at)) : ''}</span><small>${match} · ${first}</small></li>`;
   }).join('');
   return `<div class="radar-both"><h3>和 ValueScan 重复的币 <small>${rows.length} 个</small></h3><ul>${items}</ul>${note}</div>`;

@@ -2,6 +2,7 @@
  * Hyperliquid 聪明钱观测栏。只读 /api/hl-smart-money，不写进 EMA / 短线 / 共振 / 开仓资格 / 通知。
  */
 
+import { coinLink } from './coin-link.js';
 import { updateOverview, ago, isScanOld } from './overview.js';
 
 function esc(s) {
@@ -55,7 +56,7 @@ function scaleHtml(scale) {
     const coinLean = c.lean === 'long' ? 'long' : c.lean === 'short' ? 'short' : 'watch';
     return `<div class="hl-coin">
       <div class="hl-coin-h">
-        <span class="hl-coin-name">${esc(c.label)}</span>
+        ${coinLink(c.coin, 'hl-coin-name', c.label)}
         <span class="strategy-tag ${coinLean}">${esc(leanText(c.lean))}</span>
         <span class="hl-coin-split">多 ${esc(fmtUsd(c.longUsd))} · 空 ${esc(fmtUsd(c.shortUsd))}</span>
       </div>
@@ -75,7 +76,7 @@ function scaleHtml(scale) {
       <a class="hl-addr" href="${esc(w.href)}" target="_blank" rel="noopener">${who}</a>
       <span class="strategy-tag ${sideCls}">${sideLabel}</span>
       <span class="hl-pnl">30天 ${esc(fmtUsd(w.pnl30))}</span>
-      <span class="hl-whale-coins">${esc((w.coins || []).join(' · '))}</span>
+      <span class="hl-whale-coins">${(w.coins || []).map((x) => { const m = /^(.+?)([多空])$/.exec(x); return m ? `${coinLink(m[1])}${m[2]}` : esc(x); }).join(' · ')}</span>
     </div>`;
   }).join('');
 
@@ -112,7 +113,7 @@ function eventsHtml(events) {
       <div class="hl-event-h">
         <span class="hl-kind">${esc(e.kindLabel || e.kind)}</span>
         <span class="strategy-tag ${sideCls}">${esc(e.action || '')}</span>
-        <span class="hl-event-coin">${esc(e.label || e.coin)}</span>
+        ${coinLink(e.coin, 'hl-event-coin', e.label || e.coin)}
         <span class="hl-event-usd">${esc(fmtUsd(e.notional))}</span>
         <span class="hl-event-time">${esc(shanghai(e.t))}</span>
       </div>

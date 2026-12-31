@@ -2,6 +2,7 @@
  * 首页总览：把各策略已经算好的结果并排放在一张表里。
  * 只读别处的结果，不产生新信号，不改共振 / 开仓资格 / 通知。
  */
+import { coinHref, coinLink } from './coin-link.js';
 import { scanText } from './scan-live.js';
 import { backtestLine, backtestOf, backtestTag } from './backtest.js';
 import { evaluateTfForecast } from './ema-core.js';
@@ -354,10 +355,10 @@ function paintTable(rows) {
     const on = r.coin === S.coin;
     const chg = r.price.chg;
     return `<div class="ov-row${on ? ' is-picked' : ''}" role="row" data-ov-coin="${esc(r.coin)}">
-      <span class="ov-coin" role="rowheader"><button type="button" data-ov-coin="${esc(r.coin)}" aria-pressed="${on}"><strong>${esc(r.coin)}</strong><span class="ov-px">${px(r.price.usd)}<small class="${tone(chg)}">${chg == null ? '' : pct(chg)}</small></span></button></span>
+      <span class="ov-coin" role="rowheader"><a class="coin-link" href="${coinHref(r.coin)}" title="看 ${esc(r.coin)} 详情"><strong>${esc(r.coin)}</strong><span class="ov-px">${px(r.price.usd)}<small class="${tone(chg)}">${chg == null ? '' : pct(chg)}</small></span></a></span>
       ${COLS.map(([k, n]) => `<span class="ov-cell" role="cell"><em>${n}</em>${chip(r.cells[k])}</span>`).join('')}
       <span class="ov-sum" role="cell"><strong class="${cls ? `is-${cls}` : ''}">${sum}</strong><small>多 ${r.nL} · 空 ${r.nS}</small></span>
-      <span class="ov-miss${r.opens.length ? ' is-open' : ''}" role="cell"><em>${r.opens.length ? '可开' : '还差'}</em>${esc(missText(r))}</span>
+      <span class="ov-miss${r.opens.length ? ' is-open' : ''}" role="cell"><em>${r.opens.length ? '可开' : '还差'}</em>${esc(missText(r))}<button type="button" class="ov-more-btn" data-ov-coin="${esc(r.coin)}" aria-pressed="${on}">依据</button></span>
     </div>`;
   }).join('');
 }
@@ -436,9 +437,9 @@ function paintStudy(rows) {
     const r = st.coins[coin];
     if (!r) {
       const failed = st.failed.some((f) => f.sym === coin);
-      return `<div class="ov-st-row"><strong>${esc(coin)}</strong><p class="ov-st-none">${failed ? '这次没读到，会自动重试。' : '研究页没有覆盖这个币。'}</p></div>`;
+      return `<div class="ov-st-row"><strong>${coinLink(coin)}</strong><p class="ov-st-none">${failed ? '这次没读到，会自动重试。' : '研究页没有覆盖这个币。'}</p></div>`;
     }
-    return `<div class="ov-st-row"><strong>${esc(coin)}</strong>${one('zxhy189', r.zxhy)}${one('Ronnie', r.ronnie)}
+    return `<div class="ov-st-row"><strong>${coinLink(coin)}</strong>${one('zxhy189', r.zxhy)}${one('Ronnie', r.ronnie)}
       <div class="ov-st-c"><em>4h 趋势</em><div>${trendChip(r.trend)}</div><p>${esc(trendText(r.trend, coin))}</p></div>
       <div class="ov-st-c"><em>15m 趋势</em><div>${trendChip(r.trend15, '回测亏损')}</div><p>${esc(trendText(r.trend15, coin, '15 分钟'))}</p></div></div>`;
   }).join('');
@@ -453,7 +454,7 @@ function paintRadar() {
     const a = adviceOf(e);
     const info = [a.dir ? `${a.text}（待观察）` : a.text, ago(e.t), `成交 ${e.rv.toFixed(1)} 倍`, Number.isFinite(e.o4) ? `持仓 ${pct(e.o4 * 100, 1)}` : '', e.withBtc ? '跟随大盘' : '']
       .filter(Boolean).join(' · ');
-    return `<li><strong>${esc(e.symbol.replace(/USDT$/, ''))}</strong><span>${esc(TYPES[e.type].label)}</span><small>${esc(info)}</small><span class="ov-after"><small>触发后</small><strong class="${tone(e.now)}">${pct(e.now * 100, 1)}</strong></span></li>`;
+    return `<li><strong>${coinLink(e.symbol)}</strong><span>${esc(TYPES[e.type].label)}</span><small>${esc(info)}</small><span class="ov-after"><small>触发后</small><strong class="${tone(e.now)}">${pct(e.now * 100, 1)}</strong></span></li>`;
   }).join('') || '<li class="ov-empty">24 小时内没有强异动</li>';
 }
 
@@ -465,7 +466,7 @@ function paintMoney() {
   box.innerHTML = (sc.coins || []).slice(0, 5).map((c) => {
     const all = (Number(c.longUsd) || 0) + (Number(c.shortUsd) || 0);
     const w = all ? (c.longUsd / all) * 100 : 50;
-    return `<li><div><strong>${esc(c.label)}</strong><span>多 ${money(c.longUsd)} · 空 ${money(c.shortUsd)}</span></div><div class="ov-bar" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i><i></i></div></li>`;
+    return `<li><div><strong>${coinLink(c.coin, '', c.label)}</strong><span>多 ${money(c.longUsd)} · 空 ${money(c.shortUsd)}</span></div><div class="ov-bar" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i><i></i></div></li>`;
   }).join('') || '<li class="ov-empty">没有足够大的仓位</li>';
 }
 
@@ -519,7 +520,7 @@ export function initOverview() {
   showPrevious();
   $('ovTable')?.addEventListener('click', (e) => {
     const row = e.target.closest('[data-ov-coin]');
-    if (!row) return;
+    if (!row || e.target.closest('a')) return; // 点币名去单币页，点其余地方看依据
     S.coin = row.dataset.ovCoin;
     paint();
     // 手机上依据在整张表下面，点了要能看到

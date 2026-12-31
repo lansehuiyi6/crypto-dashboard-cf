@@ -1,4 +1,5 @@
 /** 「反转」页：15 分钟和 1 小时两套。K 线用异动雷达那一份，不另外请求币安。不进共振、开仓资格和通知 */
+import { coinLink } from './coin-link.js';
 import { ago, esc, pct, px, tone } from './overview.js';
 import { pageJob } from './pages.js';
 import { stripHtml, watchStrips } from './tf-strip.js';
@@ -10,7 +11,7 @@ const state = { m15: [], h1: [], watch: [], board: [], scanned: new Set(), side:
 const $ = (id) => document.getElementById(id);
 const coinOf = (s) => s.replace(/USDT$/, '');
 const hours = (n) => (n * 15 / 60).toFixed(0);
-const link = (s) => `<a class="radar-sym" href="https://www.binance.com/zh-CN/futures/${esc(s)}" target="_blank" rel="noopener">${esc(coinOf(s))}</a>`;
+const link = (s) => coinLink(s, 'radar-sym');
 const tag = (side, text) => `<span class="strategy-tag ${side > 0 ? 'long' : 'short'}">${text}</span>`;
 const ok = (x) => state.side === 'all' || x.side === (state.side === 'long' ? 1 : -1);
 const isOpen = (t) => t.state === 'open';
@@ -36,7 +37,7 @@ const row1h = (t) => openRow(t, 'h1', [
 const watchRow = (w) => `<article class="radar-row"><div class="radar-row-h">${link(w.symbol)}${tag(w.side, w.side > 0 ? '等做多' : '等做空')}</div>
     ${stripHtml(w.symbol)}
     <p class="radar-when">${w.side > 0 ? '空头' : '多头'}排列约 ${hours(w.ride)} 小时，EMA5 快碰到 EMA21，现价 ${px(w.price)}。还没触发</p></article>`;
-const boardRow = (b) => `<article class="radar-row"><div class="radar-row-h"><strong>${esc(b.symbol)}</strong>${tag(b.side, b.side > 0 ? '跌势反转' : '涨势反转')}<span class="radar-now ${tone(b.h24)}" title="24 小时涨跌">${Number.isFinite(b.h24) ? pct(b.h24, 1) : '--'}</span></div>
+const boardRow = (b) => `<article class="radar-row"><div class="radar-row-h">${coinLink(b.symbol, 'radar-sym')}${tag(b.side, b.side > 0 ? '跌势反转' : '涨势反转')}<span class="radar-now ${tone(b.h24)}" title="24 小时涨跌">${Number.isFinite(b.h24) ? pct(b.h24, 1) : '--'}</span></div>
     ${stripHtml(`${b.symbol}USDT`)}
     <p class="radar-when">约 ${b.agoH} 小时内触发 · 现价 ${px(b.price)}</p></article>`;
 

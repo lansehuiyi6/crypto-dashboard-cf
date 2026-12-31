@@ -3,6 +3,7 @@
  * 不存服务器：每次用币安历史 K 线重放，换设备结果一样；算完的部分记在本机，下次接着算。
  * 币种固定，不跟成交额名单变，否则后来进榜的币会把战绩变好看。
  */
+import { coinLink } from './coin-link.js';
 import { setDone } from './done.js';
 import { esc, pct, px, tone } from './overview.js';
 import {
@@ -81,7 +82,7 @@ export function recordHtml(done, failed) {
   };
   const ended = (t) => (t.ends ? day(Math.max(t.ends.old.exitAt, t.ends.wide.exitAt)) : '--');
   const cell = (v) => (v == null ? '<td>持仓中</td>' : `<td class="${tone(v)}">${pct(v * 100)}</td>`);
-  const recent = [...open, ...all].slice(0, 10).map((t) => `<tr><td>${esc(t.coin)}</td><td>${t.side === 1 ? '试多' : '试空'}</td><td>${day(t.t)}</td><td>${ended(t)}</td><td>${px(t.entry)}</td>${cell(t.old)}${cell(t.wide)}</tr>`).join('');
+  const recent = [...open, ...all].slice(0, 10).map((t) => `<tr><td>${coinLink(t.coin)}</td><td>${t.side === 1 ? '试多' : '试空'}</td><td>${day(t.t)}</td><td>${ended(t)}</td><td>${px(t.entry)}</td>${cell(t.old)}${cell(t.wide)}</tr>`).join('');
   return `<h3>两版止盈模拟战绩</h3>
     <p>同一个信号两版各记一笔，两笔都结束才接下一个，所以笔数相同。固定看 ${COINS.length} 个币，已扣 0.08% 来回手续费，未计资金费。累计按每笔 ${STAKE} 美元仓位算。</p>
     <p><strong>24 小时内已结束：</strong>${today('旧版', 'old')}；${today('新版', 'wide')}。只算两版都走完的信号。</p>

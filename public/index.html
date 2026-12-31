@@ -71,7 +71,7 @@
       </section>
 
       <section class="ov-block">
-        <div class="ov-h"><h2>各策略怎么看</h2><span>实底：已成立。描边：有倾向，还在等条件。4h、1d 是大周期背景。点一行看依据。「回测亏损 / 打平」是扣手续费后的历史结果，「未回测」是还没验证过。</span></div>
+        <div class="ov-h"><h2>各策略怎么看</h2><span>实底：已成立。描边：有倾向，还在等条件。4h、1d 是大周期背景。点币名看详情，点其他地方看依据。「回测亏损 / 打平」是扣手续费后的历史结果，「未回测」是还没验证过。</span></div>
         <div class="ov-table" id="ovTable" role="table" aria-label="各策略对照"></div>
       </section>
 
@@ -163,7 +163,6 @@
       <div class="ema-board-title-row">
         <h2>ValueScan 榜单</h2>
         <span class="ema-badge" id="vsBadge">等待加载</span>
-        <a class="ov-more" href="https://www.valuescan.io/AIGEMs" target="_blank" rel="noopener">看原站</a>
       </div>
       <p class="ema-board-lead">这是免费榜，原站注明只给 8 小时前的信号，更新的信号和「精选」要登录或升级才有。每个币都附上本站短线策略看板现在的读数，用来看两边是否同向。</p>
       <p class="vs-msg" id="vsMsg" role="status"></p>
@@ -294,10 +293,20 @@
     </div>
 
     <div class="page" data-page="coin">
-      <nav class="coin-picker" id="coinPicker" aria-label="选择币种"></nav>
+      <div class="coin-bar">
+        <nav class="coin-picker" id="coinPicker" aria-label="选择币种"></nav>
+        <form class="coin-go" id="coinGo"><label for="coinGoInput">看别的币</label><input type="text" id="coinGoInput" list="aiPickList" placeholder="如 MAGMA" autocomplete="off" spellcheck="false" maxlength="24"><button type="submit" class="tab-btn">打开</button></form>
+      </div>
 
     <section class="coin-top" id="coinTop" hidden>
-      <div class="ema-board-title-row"><h2 id="coinTopName">现在什么情况</h2><span class="ema-badge" id="coinTopBadge">正在读…</span></div>
+      <div class="coin-head">
+        <h2 id="coinTopName"></h2><strong id="coinTopPrice"></strong>
+        <button type="button" class="tab-btn" id="coinWatch" hidden>加入关注 24 小时</button>
+        <span class="vs-msg" id="coinWatchMsg" role="status"></span>
+        <span class="coin-out" id="coinOut"></span>
+      </div>
+      <p class="radar-when" id="coinTopBadge">正在读…</p>
+      <div class="signal-tabs coin-jump"><button type="button" class="tab-btn" data-jump="coinTop">概况</button><button type="button" class="tab-btn" data-jump="scalpBoard" id="coinJumpScalp">超短线</button><button type="button" class="tab-btn" data-jump="emaBoard">多周期策略</button><button type="button" class="tab-btn" data-jump="coinLevels" id="coinJumpLevels">点位</button></div>
       <div class="coin-top-grid">
         <div class="panel"><div class="panel-header"><h2>接下来可能怎么走</h2><span data-bt="技术评级"></span></div><div class="panel-body" id="coinOutlook"></div></div>
         <div class="panel"><div class="panel-header"><h2>资金费率和大户持仓</h2><span data-bt="资金费率"></span></div><div class="panel-body" id="coinPosition"></div></div>
@@ -385,7 +394,7 @@
       <div class="ema-board-note" id="emaBoardNote"></div>
     </section>
 
-    <div class="short-term-stack">
+    <div class="short-term-stack" id="coinLevels">
       <section class="short-section">
         <div class="panel">
           <div class="panel-header">

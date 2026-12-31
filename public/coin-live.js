@@ -1,4 +1,5 @@
 /** 单币页最上面三块：接下来怎么走、资金费率和大户持仓、AI 信号时间线。只展示，不进共振、开仓资格和通知 */
+import { contractInfo } from './fapi-shared.js';
 import { ago, esc, overviewState, pct, px } from './overview.js';
 import { LABELS, rate } from './rating-core.js';
 import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, sideText } from './coin-core.js';
@@ -11,7 +12,8 @@ const KEEP = 5 * 60 * 1000;
 const PAGE = 4;
 const cache = new Map(); // symbol → { at, ... }
 const $ = (id) => document.getElementById(id);
-let now = { coin: '', symbol: '' };
+let now = { coin: '', symbol: '', watched: true };
+let onWatch = null;
 let tf = '4h';
 let more = false;
 
@@ -43,6 +45,7 @@ async function read(symbol) {
   return {
     at: Date.now(),
     price: +h1.at(-1)[4],
+    chg: h1.length > 24 ? (h1.at(-1)[4] / h1.at(-25)[4] - 1) * 100 : null,
     ratings: Object.fromEntries(TFS.map((t) => [t.tf, bars[t.tf] ? rate(bars[t.tf]) : null])),
     ranges: ranges(bars['1h'].map((b) => b.c)),
     rows: positionRows({ funding: prem && prem.nextFundingTime > 0 ? { rate: +prem.lastFundingRate, hours } : null, topPos, topAcc, all, taker, oi }),
@@ -73,10 +76,10 @@ function outlookHtml(d) {
   const t = TFS.find((x) => x.tf === tf);
   const r = d.ratings[tf];
   const lean = leanOf(TFS.map((x) => d.ratings[x.tf]));
-  const span = d.ranges.map((x) => `<li><small>未来 ${x.h} 小时</small><strong>${px(x.lo)} ～ ${px(x.hi)}</strong><span>约 ±${x.pct.toFixed(1)}%</span></li>`).join('');
+  const span = d.ranges.map((x) => `<li><small>未来 ${x.h} 小时</small><strong>${px(x.lo)} ～ ${px(x.hi)}</strong><span>${x.down.toFixed(1)}% ～ +${x.pct.toFixed(1)}%</span></li>`).join('');
   return `<p class="co-lean"><strong class="${lean?.dir === 'up' ? 'is-long' : lean?.dir === 'down' ? 'is-short' : ''}">${lean ? lean.text : 'K 线不够，判断不了'}</strong><span>这是现在的走势，不是预测。检验过 45 个币近 2 年，接下来涨还是跌，这些指标分不出来，别只凭它开单。${now.coin === 'XAU' ? '黄金没有单独检验过。' : ''}</span></p>
     <h3>价格大概会落在哪里</h3>
-    ${span ? `<ul class="co-span">${span}</ul><p class="radar-when">按最近 7 天的波动算，历史上约 80% 的时候落在这个范围里，另外约 20% 会超出。只说幅度，不说方向。</p>` : '<p class="radar-when">上线不满 7 天，算不了。</p>'}
+    ${span ? `<ul class="co-span">${span}</ul><p class="radar-when">按最近 7 天的波动算，检验过的 45 个币约 80% 的时候落在这个范围里，另外约 20% 会超出。新币和暴涨暴跌的币可能更不准。只说幅度，不说方向。</p>` : '<p class="radar-when">上线不满 7 天，算不了。</p>'}
     <h3>技术评级</h3>
     <div class="signal-tabs" role="group" aria-label="评级周期">${TFS.map((x) => `<button type="button" class="tab-btn${x.tf === tf ? ' active' : ''}" aria-pressed="${x.tf === tf}" data-co-tf="${x.tf}">${x.name}${d.ratings[x.tf] ? ` · ${LABELS[d.ratings[x.tf].bucket]}` : ''}</button>`).join('')}</div>
     ${r ? `<div class="cg-row">${gauge('震荡指标', r.osc)}${gauge('综合', r)}${gauge('均线', r.ma)}</div>
@@ -130,7 +133,12 @@ export function paintCoin() {
   box.hidden = !now.symbol;
   if (!now.symbol) return;
   const hit = cache.get(now.symbol);
-  $('coinTopName').textContent = `${now.coin} 现在什么情况`;
+  $('coinTopName').textContent = now.coin;
+  $('coinTopPrice').innerHTML = hit && hit.at ? `${px(hit.price)}${hit.chg == null ? '' : ` <small class="${hit.chg >= 0 ? 'is-rise' : 'is-fall'}">24 小时 ${pct(hit.chg)}</small>`}` : '';
+  $('coinWatch').hidden = now.watched || Boolean(hit && hit.none);
+  const s = encodeURIComponent(now.symbol);
+  $('coinOut').innerHTML = hit && hit.none ? '' : [['币安合约', `https://www.binance.com/zh-CN/futures/${s}`], ['TradingView 图表', `https://www.tradingview.com/chart/?symbol=BINANCE:${s}.P`], ['ValueScan', 'https://www.valuescan.io/AIGEMs']]
+    .map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join('');
   const badge = $('coinTopBadge');
   const parts = [['coinOutlook', outlookHtml], ['coinPosition', positionHtml], ['coinAi', aiHtml]];
   if (!hit || !hit.at) {
@@ -138,7 +146,7 @@ export function paintCoin() {
     for (const [id] of parts) $(id).innerHTML = `<p class="radar-when">${hit && hit.error ? esc(hit.error) : '正在读…'}</p>`;
     return;
   }
-  badge.textContent = `现价 ${px(hit.price)} · ${ago(hit.at)}更新${hit.error ? `，${hit.error}` : ''}`;
+  badge.textContent = `${ago(hit.at)}更新${hit.error ? `，${hit.error}` : ''} · 每 5 分钟刷新，只展示，不进共振和通知`;
   const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.coOpen));
   for (const [id, html] of parts) $(id).innerHTML = html(hit);
   box.querySelectorAll('details').forEach((x) => { x.open = open.has(x.dataset.coOpen); });
@@ -154,7 +162,7 @@ export async function loadCoin() {
     cache.set(symbol, await read(symbol));
   } catch (e) {
     if (!e.status && !(e instanceof TypeError) && e.name !== 'TimeoutError') console.warn('coin', symbol, e);
-    cache.set(symbol, { ...old, error: e.status ? e.message : '币安暂时读不到，稍后自动重试' });
+    cache.set(symbol, { ...old, none: e.status === 400 && !(old && old.at), error: e.status ? e.message : '币安暂时读不到，稍后自动重试' });
   } finally {
     busy.delete(symbol);
     if (now.symbol === symbol) paintCoin();
@@ -162,14 +170,39 @@ export async function loadCoin() {
 }
 
 /** 切换币种时调用；symbol 为空（看全部）就收起 */
-export function showCoin(coin, symbol) {
-  if (coin !== now.coin) more = false;
-  now = { coin, symbol: symbol || '' };
+export function showCoin(coin, symbol, watched = true) {
+  if (coin !== now.coin) { more = false; $('coinWatchMsg').textContent = ''; }
+  now = { coin, symbol: symbol || '', watched };
   paintCoin();
   loadCoin();
 }
 
-export function initCoin() {
+/** 不在关注列表里的币：查它在币安合约里叫什么（PEPE 实际是 1000PEPE）。查不到名单就按原名试 */
+export async function resolveCoin(coin) {
+  try {
+    const live = new Set((await contractInfo()).symbols.filter((x) => x.status === 'TRADING').map((x) => x.symbol));
+    return ['', '1000', '1000000'].map((p) => p + coin).find((c) => live.has(`${c}USDT`)) || coin;
+  } catch { return coin; }
+}
+
+export function initCoin(d) {
+  onWatch = d.watch;
+  $('coinWatch')?.addEventListener('click', async () => {
+    const { coin, symbol } = now;
+    $('coinWatch').disabled = true;
+    $('coinWatchMsg').textContent = '正在加入…';
+    const err = await onWatch(coin, symbol);
+    $('coinWatch').disabled = false;
+    if (now.coin === coin) $('coinWatchMsg').textContent = err || '已加入，首页也会显示，24 小时后自动移除';
+  });
+  $('coinGo')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('coinGoInput');
+    const name = input.value.trim().toUpperCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/USDT$/, '');
+    if (!name) return;
+    input.value = '';
+    location.hash = `coin/${encodeURIComponent(name)}`;
+  });
   $('coinTop')?.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;

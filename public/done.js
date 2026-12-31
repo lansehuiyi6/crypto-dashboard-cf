@@ -2,6 +2,7 @@
  * 各栏「24 小时内已结束」共用的统计、列表行和首页汇总。只展示模拟结果，不产生信号。
  * 每笔：{ symbol, side, at, exitAt, entry, exit, move, end }。move 是按币价算的盈亏，不含杠杆和手续费。
  */
+import { coinLink } from './coin-link.js';
 import { backtestTag } from './backtest.js';
 import { ago, esc, pct, px, tone } from './overview.js';
 
@@ -35,7 +36,7 @@ export function doneSum(list) {
 /** 持有中的单：持有价就是模拟进场价，现价由盈亏反推，和右上角的百分比一定对得上 */
 export const holdLine = (t) => `<p class="hold-line">持有价 <strong>${px(t.entry)}</strong> → 现价 <strong>${px(t.entry * (1 + t.side * t.move))}</strong></p>`;
 
-export const doneRow = (t) => `<article class="radar-row"><div class="radar-row-h"><a class="radar-sym" href="https://www.binance.com/zh-CN/futures/${esc(t.symbol)}" target="_blank" rel="noopener">${esc(coinOf(t.symbol))}</a><span class="strategy-tag ${t.side > 0 ? 'long' : 'short'}">${t.side > 0 ? '做多' : '做空'}</span><span class="radar-hits">${esc(t.end)}</span><span class="radar-now ${tone(t.move)}">${pct(t.move * 100, 1)}</span></div>
+export const doneRow = (t) => `<article class="radar-row"><div class="radar-row-h">${coinLink(t.symbol, 'radar-sym')}<span class="strategy-tag ${t.side > 0 ? 'long' : 'short'}">${t.side > 0 ? '做多' : '做空'}</span><span class="radar-hits">${esc(t.end)}</span><span class="radar-now ${tone(t.move)}">${pct(t.move * 100, 1)}</span></div>
     <p class="radar-when">${esc(ago(t.at))}触发，${esc(ago(t.exitAt))}结束 · ${px(t.entry)} → ${px(t.exit)}</p></article>`;
 
 const CARDS = [

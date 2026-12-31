@@ -3,6 +3,7 @@
  * 成交额前 24 个有合约的币放在独立栏；关注列表里的币共用同一份缓存。
  */
 
+import { coinLink } from './coin-link.js';
 import { backtestLine, backtestTag } from './backtest.js';
 import { allTickers, contractInfo } from './fapi-shared.js';
 import {
@@ -175,7 +176,7 @@ function rowHtml(symbol) {
     return `<div class="pb80-row">
       <div class="pb80-row-h">
         <span class="pb80-rank">${hit.rank || ''}</span>
-        <span class="pb80-sym">${esc(name)}</span>
+        ${coinLink(symbol, 'pb80-sym')}
         <span class="strategy-tag watch">无合约</span>
       </div>
       <p>K 线暂时没拿到。</p>
@@ -184,7 +185,7 @@ function rowHtml(symbol) {
   return `<div class="pb80-row is-${esc(read.state)}">
     <div class="pb80-row-h">
       <span class="pb80-rank">${hit.rank || ''}</span>
-      <span class="pb80-sym">${esc(name)}</span>
+      ${coinLink(symbol, 'pb80-sym')}
       <span class="strategy-tag ${tagClass(read)}">${esc(read.label)}</span>
       ${chg ? `<span class="pb80-chg ${chgCls}">${esc(chg)}</span>` : ''}
     </div>

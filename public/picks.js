@@ -3,6 +3,7 @@
  * ValueScan / 异动雷达 / 聪明钱 / 回踩 80 只负责提名，能不能上榜由首页同一套规则决定。
  * 只列顺势的；逆势轻仓只报个数。不进共振，也不发通知。
  */
+import { coinLink } from './coin-link.js';
 import {
   ago, chip, esc, isCounter, missText, overviewState, pct, px, readCoin, tone, updateOverview,
 } from './overview.js';
@@ -121,7 +122,7 @@ function rowHtml(r, near) {
     : { dir: r.dir, on: true, text: r.trend[0].act };
   const info = near ? `还差：${missText(r)}` : r.trend.map((o) => [`${o.name}（${backtestOf(o.name).text}）`, o.text].filter(Boolean).join(' · ')).join('；');
   return `<li>
-    <div class="pk-coin"><strong>${esc(r.coin)}</strong><small>${px(r.price.usd)} <span class="${tone(r.price.chg)}">${pct(r.price.chg)}</span></small></div>
+    <div class="pk-coin"><strong>${coinLink(r.coin)}</strong><small>${px(r.price.usd)} <span class="${tone(r.price.chg)}">${pct(r.price.chg)}</span></small></div>
     ${chip(c)}
     <div class="pk-info"><span>${esc(info)}</span><small>多 ${r.nL} · 空 ${r.nS}${against ? '，仓位要轻' : ''}</small></div>
     <div class="pk-srcs">${sourceHtml(r)}</div>

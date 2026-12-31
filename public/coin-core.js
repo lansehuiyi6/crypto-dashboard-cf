@@ -22,7 +22,7 @@ export function ranges(closes) {
   const last = c.at(-1);
   return SPAN.map(([h, k]) => {
     const w = k * vol * Math.sqrt(h);
-    return { h, lo: last * Math.exp(-w), hi: last * Math.exp(w), pct: (Math.exp(w) - 1) * 100 };
+    return { h, lo: last * Math.exp(-w), hi: last * Math.exp(w), pct: (Math.exp(w) - 1) * 100, down: (Math.exp(-w) - 1) * 100 };
   });
 }
 

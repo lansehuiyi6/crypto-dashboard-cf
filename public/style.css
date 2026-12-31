@@ -4291,3 +4291,49 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
   .co-pos li > span { text-align: right; }
   .co-pos p { grid-column: 1 / -1; }
 }
+
+/* 币名：点了去单币页 */
+.coin-link { color: inherit; text-decoration: none; }
+a.coin-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+a.ai-track { color: inherit; text-decoration: none; }
+a.ai-tag { text-decoration: none; }
+.ov-coin a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 8px; }
+.ov-more-btn { margin-left: 8px; padding: 2px 9px; white-space: nowrap; font: inherit; font-size: 12px; color: var(--text-secondary); background: transparent; border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer; }
+.ov-more-btn:hover, .ov-more-btn[aria-pressed="true"] { color: var(--blue); border-color: currentColor; }
+/* 单币页布局 */
+.coin-bar { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.coin-bar .coin-picker { margin: 0; }
+.coin-go { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-secondary); }
+.coin-go input { width: 130px; min-height: 40px; padding: 0 12px; font: inherit; color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; }
+.coin-go .tab-btn { min-height: 40px; }
+.coin-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.coin-head h2 { font-size: 26px; }
+.coin-head > strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.coin-head small { font-size: 14px; }
+.coin-head .is-rise { color: var(--rise); }
+.coin-head .is-fall { color: var(--fall); }
+.coin-out { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-left: auto; font-size: 13px; }
+.coin-out a { color: var(--blue); text-decoration: none; }
+.coin-out a:hover { text-decoration: underline; }
+.coin-jump { margin: 10px 0 0; }
+.coin-top, #scalpBoard, #emaBoard, #coinLevels { scroll-margin-top: 70px; }
+body[data-coin-view="one"] #emaTempBar { display: none; }
+:is(#scalpBoard, #coinLevels, .coin-top, .coin-top .tab-btn)[hidden] { display: none; }
+@media (min-width: 1180px) {
+  .coin-top-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .coin-top-grid > .panel:nth-child(3) { grid-column: auto; }
+  .coin-top .co-pos li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .coin-top .co-pos li > span { text-align: right; }
+  .coin-top .co-pos p { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .ov-coin a { justify-content: flex-start; gap: 12px; padding: 0; }
+  .coin-out { margin-left: 0; width: 100%; }
+  .coin-out a { min-height: 32px; display: inline-flex; align-items: center; }
+  .coin-go { width: 100%; }
+  .coin-go input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+}
+.coin-top .radar-when { color: var(--text-secondary); }
+@media (max-width: 760px) {
+  .ov-more-btn { min-height: 32px; }
+}
