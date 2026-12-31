@@ -4,6 +4,8 @@ import { contractInfo } from './fapi-shared.js';
 import { ago, esc, overviewState, pct, px } from './overview.js';
 import { LABELS, rate } from './rating-core.js';
 import { liqLevels } from './liq-core.js';
+import { wallsOf } from './wall-core.js';
+import { digitsOf } from './chart-core.js';
 import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, shortRanges, sideText } from './coin-core.js';
 import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
 import { eventHtml } from './ai-signal-live.js';
@@ -13,6 +15,7 @@ const F = 'https://fapi.binance.com';
 const KEEP = 5 * 60 * 1000;
 const PAGE = 4;
 const cache = new Map(); // symbol → { at, ... }
+const walls = new Map(); // symbol → { at, data }，挂单变得快，每分钟更新
 const quick = new Map(); // symbol → { at, ratings }，1m / 5m / 15m 单独每分钟更新
 const LONG = TFS.filter((t) => !t.short);
 const SHORT = TFS.filter((t) => t.short);
@@ -154,6 +157,24 @@ function liqHtml(d) {
     </div></details>`;
 }
 
+function wallHtml() {
+  const hit = walls.get(now.symbol);
+  if (!hit) return '<p class="radar-when">正在读…</p>';
+  if (!hit.data) return '<p class="radar-when">挂单这次没读到，稍后自动重试。</p>';
+  const W = hit.data;
+  const max = Math.max(...[...W.buy.list, ...W.sell.list].map((x) => x.usd), 1);
+  const price = (p) => (p >= 1000 ? px(p) : p.toFixed(digitsOf(p)));
+  const side = (g, name, who) => `<div><h3>${name} <small>${who}，合计 ${usd(g.sum)}</small></h3>${g.list.length
+    ? `<ul class="co-liq">${g.list.map((x) => `<li><strong>${price(x.price)}</strong><span>${pct(x.dist, Math.abs(x.dist) < 1 ? 2 : 1)}</span><i aria-hidden="true"><b style="width:${((x.usd / max) * 100).toFixed(0)}%"></b></i><small>${usd(x.usd)}</small></li>`).join('')}</ul>` : '<p class="radar-when">没有特别大的。</p>'}</div>`;
+  return `<div class="co-liqs is-wall">${side(W.buy, '下方买单', '等着买的')}${side(W.sell, '上方卖单', '等着卖的')}</div>
+    <p class="radar-when">${Date.now() - hit.at < 60000 ? '刚刚' : ago(hit.at)}读的，每分钟更新。币安只公开最近的 1000 档，这个币只够看现价上下 ${W.far.toFixed(W.far < 1 ? 2 : 1)}%${W.far < 1 ? '，范围很窄，更远的大单看不到' : ''}。价格相近的合在一起算，只列比平常大 2 倍以上的。</p>
+    <details class="ema-board-help" data-co-open="wall"><summary>能不能用来开单</summary><div class="ema-board-desc">
+      <p><strong>不能只凭它开单：</strong>用 16 个币 57 天检验上下 0.2%、1%、5% 内的买卖挂单总量。只有 1% 这一档在 15 分钟内有一点偏向：买单明显更多时上涨的占 48.5%，卖单明显更多时占 45.0%，平时 46.4%，平均涨跌不到 0.02%，不够付手续费。1 小时和 4 小时后基本看不出区别。</p>
+      <p><strong>大单随时能撤：</strong>有人会挂出来吓人，价格靠近就撤掉。单个大单能不能挡住价格，没有历史数据，没检验过。</p>
+      <p>这里是还没成交的挂单。别人已经开的仓是什么价，币安不公开。</p>
+    </div></details>`;
+}
+
 function aiHtml(d) {
   if (!d.tracks) return `<p class="radar-when">${d.noAi}</p>`;
   const live = d.tracks.find((t) => !t.end);
@@ -180,7 +201,7 @@ export function paintCoin() {
   $('coinOut').innerHTML = hit && hit.none ? '' : [['币安合约', `https://www.binance.com/zh-CN/futures/${s}`], ['TradingView 图表', `https://www.tradingview.com/chart/?symbol=BINANCE:${s}.P`], ['ValueScan', 'https://www.valuescan.io/AIGEMs']]
     .map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n} ↗</a>`).join('');
   const badge = $('coinTopBadge');
-  const parts = [['coinOutlook', outlookHtml], ['coinPosition', positionHtml], ['coinAi', aiHtml], ['coinLiq', liqHtml]];
+  const parts = [['coinOutlook', outlookHtml], ['coinPosition', positionHtml], ['coinAi', aiHtml], ['coinLiq', liqHtml], ['coinWall', wallHtml]];
   if (!hit || !hit.at) {
     badge.textContent = hit && hit.error ? '没读到' : '正在读…';
     for (const [id] of parts) $(id).innerHTML = `<p class="radar-when">${hit && hit.error ? esc(hit.error) : '正在读…'}</p>`;
@@ -211,8 +232,26 @@ export async function loadCoin() {
   }
 }
 
+const wallBusy = new Set();
+async function loadWall() {
+  const { symbol } = now;
+  if (!symbol || !cache.get(symbol)?.at || wallBusy.has(symbol) || Date.now() - (walls.get(symbol)?.at || 0) < QUICK_KEEP) return;
+  wallBusy.add(symbol);
+  try {
+    const raw = await quiet(get(`/fapi/v1/depth?symbol=${encodeURIComponent(symbol)}&limit=1000`));
+    // 这次没读到：4 分钟内的旧数据还留着，再旧就不显示
+    const old = walls.get(symbol);
+    if (raw) walls.set(symbol, { at: Date.now(), data: wallsOf(raw) });
+    else if (!old || Date.now() - old.at > QUICK_OLD) walls.set(symbol, { at: 0, data: null });
+  } finally {
+    wallBusy.delete(symbol);
+    if (now.symbol === symbol) paintCoin();
+  }
+}
+
 const quickBusy = new Set();
 export async function loadQuick() {
+  loadWall();
   const { symbol } = now;
   const old = quick.get(symbol);
   // 合约不存在的不读

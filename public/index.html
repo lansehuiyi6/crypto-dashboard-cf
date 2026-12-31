@@ -307,19 +307,20 @@
         <span class="coin-out" id="coinOut"></span>
       </div>
       <p class="radar-when" id="coinTopBadge">正在读…</p>
-      <div class="signal-tabs coin-jump"><button type="button" class="tab-btn" data-jump="coinChartBox">K 线图</button><button type="button" class="tab-btn" data-jump="coinGrid">概况</button><button type="button" class="tab-btn" data-jump="scalpBoard" id="coinJumpScalp">超短线</button><button type="button" class="tab-btn" data-jump="emaBoard">多周期策略</button><button type="button" class="tab-btn" data-jump="coinLevels" id="coinJumpLevels">点位</button></div>
+      <div class="signal-tabs coin-jump"><button type="button" class="tab-btn" data-jump="coinChartBox">K 线图</button><button type="button" class="tab-btn" data-jump="coinGrid">概况</button><button type="button" class="tab-btn" data-jump="coinLiqBox">清算 / 挂单</button><button type="button" class="tab-btn" data-jump="scalpBoard" id="coinJumpScalp">超短线</button><button type="button" class="tab-btn" data-jump="emaBoard">多周期策略</button><button type="button" class="tab-btn" data-jump="coinLevels" id="coinJumpLevels">点位</button></div>
       <div class="panel coin-chart" id="coinChartBox">
         <div id="coinChartBar"></div>
         <div class="coin-chart-legend" id="coinChartLegend"></div>
         <p class="radar-when" id="coinChartMsg" role="status"></p>
         <div id="coinChart"></div>
-        <p class="radar-when">币安合约 K 线，北京时间，看得见时每 5 秒更新。左右拖动看历史，最右边一根还没收盘，数值会变。指标只供查看，不是开单信号。压力 / 支撑是最近 300 根里高低点聚在一起的价位，「次」是聚了几个；检验过 45 个币近 2 年，价格碰到后先反弹的比例和随便画的线一样（1 小时 48%），别只凭它挂单。</p>
+        <p class="radar-when">币安合约 K 线，北京时间，看得见时每 5 秒更新。左右拖动看历史，最右边一根还没收盘，数值会变。指标只供查看，不是开单信号。压力 / 支撑是最近 300 根里高低点聚在一起的价位，「次」是聚了几个；检验过 45 个币近 2 年，价格碰到后先反弹的比例和随便画的线一样（1 小时 48%），别只凭它挂单。成交量分布是哪个价位成交得多：默认算屏幕上看得见的那段，点「选固定区间」再点两根 K 线就只算那段；它是把每根 K 线的成交额摊开估的。检验 45 个币近 2 年，碰到成交最多的价位后先反弹的占 48.6%，随便画的线 47.3%，没有明显区别。</p>
       </div>
       <div class="coin-top-grid" id="coinGrid">
         <div class="panel"><div class="panel-header"><h2>接下来可能怎么走</h2><span data-bt="技术评级"></span></div><div class="panel-body" id="coinOutlook"></div></div>
         <div class="panel"><div class="panel-header"><h2>资金费率和大户持仓</h2><span data-bt="资金费率"></span></div><div class="panel-body" id="coinPosition"></div></div>
         <div class="panel"><div class="panel-header"><h2>AI 信号模拟 · 近 3 天</h2><span data-bt="AI 信号模拟"></span></div><div class="panel-body" id="coinAi"></div></div>
-        <div class="panel co-liq-panel"><div class="panel-header"><h2>清算密集区</h2><span data-bt="清算密集区"></span></div><div class="panel-body" id="coinLiq"></div></div>
+        <div class="panel co-liq-panel" id="coinLiqBox"><div class="panel-header"><h2>清算密集区</h2><span data-bt="清算密集区"></span></div><div class="panel-body" id="coinLiq"></div></div>
+        <div class="panel co-liq-panel"><div class="panel-header"><h2>币安合约大挂单</h2><span data-bt="大挂单"></span></div><div class="panel-body" id="coinWall"></div></div>
       </div>
     </section>
 

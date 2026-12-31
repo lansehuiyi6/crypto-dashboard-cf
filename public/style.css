@@ -4400,6 +4400,7 @@ body[data-coin-view="one"] #emaTempBar { display: none; }
 .co-liq small { text-align: right; }
 .co-liq i { height: 8px; border-radius: 4px; background: var(--bg-tertiary); overflow: hidden; }
 .co-liq i b { display: block; height: 100%; background: var(--amber); }
+.is-wall .co-liq i b { background: #58a6ff; }
 .co-liq.is-real { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 24px; }
 .co-liq.is-real li { grid-template-columns: 90px 56px minmax(0, 1fr); }
 @media (max-width: 760px) { .co-liqs { grid-template-columns: minmax(0, 1fr); } }
