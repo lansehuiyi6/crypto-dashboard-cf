@@ -4241,3 +4241,53 @@ body[data-coin-view="one"] .short-grid { grid-template-columns: 1fr; }
 /* 上次的结果，新数据还没到 */
 .is-prev, body[data-radar-old] :is(#radarList, #aiSignalBody, #emaRevBody, #hourRevBody, #ovRadar, #ovDone) { opacity: 0.55; }
 .ov-chip.is-prev { border-style: dashed; }
+
+/* 单币页最上面三块 */
+.coin-top { margin: 0 0 22px; }
+.coin-top-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 12px; align-items: start; }
+.coin-top-grid > .panel:nth-child(3) { grid-column: 1 / -1; }
+.coin-top h3 { margin: 18px 0 8px; font-size: 14px; }
+.coin-top .panel-body { padding: 16px; max-height: none; }
+.coin-top .is-long { color: var(--long); }
+.coin-top .is-short { color: var(--short); }
+.coin-top .is-warn { color: var(--amber); }
+.co-lean strong { display: block; font-size: 22px; line-height: 1.4; }
+.co-lean span, .co-hist { font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.co-hist { margin: 10px 0; }
+.co-span { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; list-style: none; margin-bottom: 8px; }
+.co-span li { padding: 10px 12px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.co-span small, .co-span span { display: block; font-size: 12px; color: var(--text-secondary); }
+.co-span strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.cg-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; text-align: center; }
+.cg svg { display: block; width: 100%; max-width: 150px; margin: 0 auto; }
+.cg path { fill: none; stroke-width: 7; stroke: var(--border-hover); }
+.cg .cg-0 { stroke: var(--short); }
+.cg .cg-1 { stroke: rgba(var(--short-rgb), 0.5); }
+.cg .cg-3 { stroke: rgba(var(--long-rgb), 0.5); }
+.cg .cg-4 { stroke: var(--long); }
+.cg line { stroke: var(--text-primary); stroke-width: 3; stroke-linecap: round; }
+.cg circle { fill: var(--text-primary); }
+.cg small, .cg span { display: block; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cg strong { font-size: 15px; }
+.cg-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 10px; }
+.cg-lists h4 { margin-bottom: 4px; font-size: 13px; }
+.cg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cg-table td { padding: 5px 0; border-top: 1px solid var(--border-color); }
+.cg-table td:nth-child(n + 2) { text-align: right; font-variant-numeric: tabular-nums; }
+.cg-table td:last-child { width: 64px; }
+.co-pos { list-style: none; }
+.co-pos li { display: grid; grid-template-columns: 104px 150px minmax(0, 1fr); gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--border-color); }
+.co-pos li:first-child { border-top: 0; }
+.co-pos li > span { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.co-pos small { display: block; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+.co-pos p { font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
+.co-bar { display: block; height: 6px; margin-bottom: 5px; border-radius: 3px; overflow: hidden; background: rgba(var(--short-rgb), 0.55); }
+.co-bar b { display: block; height: 100%; background: var(--long); }
+@media (max-width: 900px) {
+  .coin-top-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .co-pos li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .co-pos li > span { text-align: right; }
+  .co-pos p { grid-column: 1 / -1; }
+}

@@ -1,0 +1,183 @@
+/** 单币页最上面三块：接下来怎么走、资金费率和大户持仓、AI 信号时间线。只展示，不进共振、开仓资格和通知 */
+import { ago, esc, overviewState, pct, px } from './overview.js';
+import { LABELS, rate } from './rating-core.js';
+import { HOUR, TFS, crowdNote, leanOf, positionRows, ranges, ratingNote, sideText } from './coin-core.js';
+import { START_P, WARMUP, probability, signalFeatures, trackSignals } from './ai-signal-core.js';
+import { eventHtml } from './ai-signal-live.js';
+import { KLINES, parseBars } from './radar-core.js';
+
+const F = 'https://fapi.binance.com';
+const KEEP = 5 * 60 * 1000;
+const PAGE = 4;
+const cache = new Map(); // symbol → { at, ... }
+const $ = (id) => document.getElementById(id);
+let now = { coin: '', symbol: '' };
+let tf = '4h';
+let more = false;
+
+async function get(path) {
+  const res = await fetch(F + path, { signal: AbortSignal.timeout(15000) });
+  if (res.ok) return res.json();
+  throw Object.assign(new Error(res.status === 400 ? '币安没有这个合约' : res.status === 429 || res.status === 418 ? '币安限频，稍后自动重试' : '币安暂时读不到'), { status: res.status });
+}
+const quiet = (p) => p.catch(() => null);
+const toBars = (raw) => raw.filter((k) => k[6] < Date.now()).map((k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
+
+async function read(symbol) {
+  const kl = (i, n) => get(`/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${i}&limit=${n}`);
+  // 先读一个，没有这个合约就不再发其他请求
+  const h1 = await kl('1h', 499);
+  const ratio = (name, pick) => quiet(get(`/futures/data/${name}?symbol=${encodeURIComponent(symbol)}&period=1h&limit=26`).then((a) => a.map((x) => ({ t: x.timestamp, v: +x[pick] })).filter((x) => Number.isFinite(x.v))));
+  const [h4, d1, m15, prem, past, topPos, topAcc, all, taker, oi] = await Promise.all([
+    quiet(kl('4h', 499)), quiet(kl('1d', 499)), quiet(kl('15m', KLINES)),
+    quiet(get(`/fapi/v1/premiumIndex?symbol=${encodeURIComponent(symbol)}`)),
+    quiet(get(`/fapi/v1/fundingRate?symbol=${encodeURIComponent(symbol)}&limit=2`)),
+    ratio('topLongShortPositionRatio', 'longAccount'), ratio('topLongShortAccountRatio', 'longAccount'),
+    ratio('globalLongShortAccountRatio', 'longAccount'), ratio('takerlongshortRatio', 'buySellRatio'),
+    ratio('openInterestHist', 'sumOpenInterest'),
+  ]);
+  const hours = past && past.length === 2 ? Math.min(8, Math.max(1, Math.round((past[1].fundingTime - past[0].fundingTime) / HOUR))) : 8;
+  const bars = { '1h': toBars(h1), '4h': h4 && toBars(h4), '1d': d1 && toBars(d1) };
+  const m = m15 && parseBars(m15);
+  const feats = m && m.length > WARMUP ? signalFeatures(m) : null;
+  return {
+    at: Date.now(),
+    price: +h1.at(-1)[4],
+    ratings: Object.fromEntries(TFS.map((t) => [t.tf, bars[t.tf] ? rate(bars[t.tf]) : null])),
+    ranges: ranges(bars['1h'].map((b) => b.c)),
+    rows: positionRows({ funding: prem && prem.nextFundingTime > 0 ? { rate: +prem.lastFundingRate, hours } : null, topPos, topAcc, all, taker, oi }),
+    crowd: crowdNote(topPos, all),
+    tracks: feats && trackSignals(symbol, m, feats),
+    like: feats && probability(feats.at(-1)),
+    noAi: m15 ? (feats ? '' : '上线不久，K 线不够，算不了。') : 'K 线这次没读到，稍后自动重试。',
+  };
+}
+
+const cls = (b) => (b > 2 ? 'is-long' : b < 2 ? 'is-short' : '');
+function gauge(name, g) {
+  // 半圆从左（-1）到右（+1）
+  const deg = Math.max(-1, Math.min(1, g.score)) * 90;
+  const arc = (i) => {
+    const a = (d) => { const r = ((d - 180) * Math.PI) / 180; return `${(60 + 50 * Math.cos(r)).toFixed(1)} ${(60 + 50 * Math.sin(r)).toFixed(1)}`; };
+    return `<path class="cg-${i}" d="M${a(i * 36 + 2)} A50 50 0 0 1 ${a(i * 36 + 34)}"/>`;
+  };
+  return `<div class="cg"><svg viewBox="0 0 120 68" aria-hidden="true">${[0, 1, 2, 3, 4].map(arc).join('')}<line x1="60" y1="60" x2="60" y2="22" transform="rotate(${deg.toFixed(1)} 60 60)"/><circle cx="60" cy="60" r="4"/></svg>
+    <small>${name}</small><strong class="${cls(g.bucket)}">${LABELS[g.bucket]}</strong><span>空 ${g.sell} · 中 ${g.flat} · 多 ${g.buy}</span></div>`;
+}
+
+const num = (v) => (Math.abs(v) >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: 1 }) : Number(v.toPrecision(5)).toString());
+const actText = { 1: '多', 0: '中性', '-1': '空' };
+const rowsHtml = (rows) => `<table class="cg-table"><tbody>${rows.map((x) => `<tr><td>${esc(x.name)}</td><td>${Number.isFinite(x.value) ? num(x.value) : '—'}</td><td class="${cls(x.act + 2)}">${Number.isFinite(x.value) ? actText[x.act] : '不够算'}</td></tr>`).join('')}</tbody></table>`;
+
+function outlookHtml(d) {
+  const t = TFS.find((x) => x.tf === tf);
+  const r = d.ratings[tf];
+  const lean = leanOf(TFS.map((x) => d.ratings[x.tf]));
+  const span = d.ranges.map((x) => `<li><small>未来 ${x.h} 小时</small><strong>${px(x.lo)} ～ ${px(x.hi)}</strong><span>约 ±${x.pct.toFixed(1)}%</span></li>`).join('');
+  return `<p class="co-lean"><strong class="${lean?.dir === 'up' ? 'is-long' : lean?.dir === 'down' ? 'is-short' : ''}">${lean ? lean.text : 'K 线不够，判断不了'}</strong><span>这是现在的走势，不是预测。检验过 45 个币近 2 年，接下来涨还是跌，这些指标分不出来，别只凭它开单。${now.coin === 'XAU' ? '黄金没有单独检验过。' : ''}</span></p>
+    <h3>价格大概会落在哪里</h3>
+    ${span ? `<ul class="co-span">${span}</ul><p class="radar-when">按最近 7 天的波动算，历史上约 80% 的时候落在这个范围里，另外约 20% 会超出。只说幅度，不说方向。</p>` : '<p class="radar-when">上线不满 7 天，算不了。</p>'}
+    <h3>技术评级</h3>
+    <div class="signal-tabs" role="group" aria-label="评级周期">${TFS.map((x) => `<button type="button" class="tab-btn${x.tf === tf ? ' active' : ''}" aria-pressed="${x.tf === tf}" data-co-tf="${x.tf}">${x.name}${d.ratings[x.tf] ? ` · ${LABELS[d.ratings[x.tf].bucket]}` : ''}</button>`).join('')}</div>
+    ${r ? `<div class="cg-row">${gauge('震荡指标', r.osc)}${gauge('综合', r)}${gauge('均线', r.ma)}</div>
+    <p class="co-hist">${esc(ratingNote(t, r))}。</p>
+    <details class="ema-board-help" data-co-open="rows"><summary>看 26 个指标</summary><div class="cg-lists"><div><h4>震荡指标</h4>${rowsHtml(r.rows.filter((x) => x.group === 'osc'))}</div><div><h4>均线</h4>${rowsHtml(r.rows.filter((x) => x.group === 'ma'))}</div></div>
+    <p class="radar-when">按 TradingView 公开的规则自己算，用已经收盘的 K 线；它用正在走的这一根，所以数字会略有不同。<a href="https://www.tradingview.com/symbols/${encodeURIComponent(now.symbol)}.P/technicals/?exchange=BINANCE" target="_blank" rel="noopener">去 TradingView 对照</a></p></details>`
+    : '<p class="radar-when">这个周期的 K 线没读到或不够。</p>'}`;
+}
+
+const bar = (v) => `<i class="co-bar" aria-hidden="true"><b style="width:${(v * 100).toFixed(1)}%"></b></i>`;
+function hlRow() {
+  const sc = overviewState.hl && overviewState.hl.scale;
+  if (!sc) return '';
+  const hit = (sc.coins || []).find((x) => x.coin === now.coin || x.coin === `k${now.coin.replace(/^1000/, '')}`);
+  const name = '<strong>聪明钱<small>Hyperliquid 盈利榜</small></strong>';
+  if (!hit) return `<li>${name}<span>—</span><p>盈利榜前 300 名在这个币上没有足够大的仓位</p></li>`;
+  const sum = hit.longUsd + hit.shortUsd;
+  const w = sum ? hit.longUsd / sum : 0.5;
+  const m = (v) => (v >= 1e8 ? `$${(v / 1e8).toFixed(2)} 亿` : `$${Math.round(v / 1e4).toLocaleString('en-US')} 万`);
+  return `<li>${name}<span class="${w >= 0.55 ? 'is-long' : w <= 0.45 ? 'is-short' : ''}">${sideText(w)}<small>${hit.nLong} 人做多 · ${hit.nShort} 人做空</small></span><p>${bar(w)}多单 ${m(hit.longUsd)}，空单 ${m(hit.shortUsd)}，约每小时更新</p></li>`;
+}
+
+function positionHtml(d) {
+  const rows = d.rows.map((x) => `<li><strong>${x.name}</strong><span class="${x.dir === 'up' ? 'is-long' : x.dir === 'down' ? 'is-short' : x.tone === 'warn' ? 'is-warn' : ''}">${x.value}<small>${x.sub}</small></span><p>${x.share == null ? '' : bar(x.share)}${x.read}</p></li>`).join('');
+  return `${d.crowd ? `<p class="co-hist">${d.crowd}</p>` : ''}<ul class="co-pos">${rows}${hlRow()}</ul>
+    ${rows ? '' : '<p class="radar-when">币安这几项这次没读到，稍后自动重试。</p>'}
+    <details class="ema-board-help" data-co-open="pos"><summary>能不能用来预测涨跌</summary><div class="ema-board-desc">
+      <p><strong>资金费率：</strong>检验了 44 个币近 2 年。常见范围内，之后 24 小时上涨的占 46%～49%，平时 47%，没有区别。低于 -0.05% 时占 43.5%，也没有出现"空头太挤所以反弹"。高于 0.03% 只有 54 次，之后多半下跌，次数太少，只当提醒。</p>
+      <p><strong>大户持仓、人数和主动买卖：</strong>币安只给近 30 天，检验的误差很大，看不出能预测涨跌。</p>
+      <p><strong>聪明钱：</strong>还没有积累历史，没有检验过。</p>
+      <p>把评级、资金费率、涨跌幅和波动一起交给模型，在没见过的 360 天里猜对 52%～54%，和一直猜"跌"差不多。</p>
+    </div></details>`;
+}
+
+function aiHtml(d) {
+  if (!d.tracks) return `<p class="radar-when">${d.noAi}</p>`;
+  const live = d.tracks.find((t) => !t.end);
+  const list = d.tracks.flatMap((track) => track.events.map((e) => ({ track, e })))
+    .sort((a, b) => b.e.t - a.e.t || b.track.events.indexOf(b.e) - a.track.events.indexOf(a.e));
+  const head = live
+    ? `正在追踪：${esc(ago(live.at))}开始，起始价 ${px(live.price)}，到现在 <span class="${live.now >= 0 ? 'is-long' : 'is-short'}">${pct(live.now * 100, 1)}</span>`
+    : list.length ? '近 3 天有过信号，已经结束' : '近 3 天没有触发过信号';
+  return `<p class="co-hist">${head}。现在和 ValueScan 会推送的样子的相似度 ${(d.like * 100).toFixed(1)}%，到 ${(START_P * 100).toFixed(1)}% 才开始追踪；这不是上涨概率。</p>
+    ${list.length ? `<ol class="ai-line">${(more ? list : list.slice(0, PAGE)).map((x) => eventHtml(x, false)).join('')}</ol>` : ''}
+    ${list.length > PAGE ? `<button type="button" class="tab-btn" data-co-more>${more ? '收起' : `再看 ${list.length - PAGE} 条`}</button>` : ''}`;
+}
+
+export function paintCoin() {
+  const box = $('coinTop');
+  if (!box || document.body.dataset.page !== 'coin') return;
+  box.hidden = !now.symbol;
+  if (!now.symbol) return;
+  const hit = cache.get(now.symbol);
+  $('coinTopName').textContent = `${now.coin} 现在什么情况`;
+  const badge = $('coinTopBadge');
+  const parts = [['coinOutlook', outlookHtml], ['coinPosition', positionHtml], ['coinAi', aiHtml]];
+  if (!hit || !hit.at) {
+    badge.textContent = hit && hit.error ? '没读到' : '正在读…';
+    for (const [id] of parts) $(id).innerHTML = `<p class="radar-when">${hit && hit.error ? esc(hit.error) : '正在读…'}</p>`;
+    return;
+  }
+  badge.textContent = `现价 ${px(hit.price)} · ${ago(hit.at)}更新${hit.error ? `，${hit.error}` : ''}`;
+  const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.coOpen));
+  for (const [id, html] of parts) $(id).innerHTML = html(hit);
+  box.querySelectorAll('details').forEach((x) => { x.open = open.has(x.dataset.coOpen); });
+}
+
+const busy = new Set();
+export async function loadCoin() {
+  const { symbol } = now;
+  const old = cache.get(symbol);
+  if (!symbol || busy.has(symbol) || (old && old.at && Date.now() - old.at < KEEP)) return;
+  busy.add(symbol);
+  try {
+    cache.set(symbol, await read(symbol));
+  } catch (e) {
+    if (!e.status && !(e instanceof TypeError) && e.name !== 'TimeoutError') console.warn('coin', symbol, e);
+    cache.set(symbol, { ...old, error: e.status ? e.message : '币安暂时读不到，稍后自动重试' });
+  } finally {
+    busy.delete(symbol);
+    if (now.symbol === symbol) paintCoin();
+  }
+}
+
+/** 切换币种时调用；symbol 为空（看全部）就收起 */
+export function showCoin(coin, symbol) {
+  if (coin !== now.coin) more = false;
+  now = { coin, symbol: symbol || '' };
+  paintCoin();
+  loadCoin();
+}
+
+export function initCoin() {
+  $('coinTop')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.coTf) tf = b.dataset.coTf;
+    else if ('coMore' in b.dataset) more = !more;
+    else return;
+    const key = b.dataset.coTf ? `[data-co-tf="${tf}"]` : '[data-co-more]';
+    paintCoin();
+    $('coinTop').querySelector(key)?.focus({ preventScroll: true });
+  });
+}

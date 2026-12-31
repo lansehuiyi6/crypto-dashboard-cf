@@ -58,14 +58,14 @@ export function statusHtml(track, e) {
   return `<span class="ai-state${track.end ? '' : ' is-live'}" title="从开始追踪的价格算到${track.end ? '追踪结束' : '现在'}">${track.end ? '已结束' : '还在追踪'} <b class="${tone(move)}">${pct(move * 100, 1)}</b></span>`;
 }
 
-function eventHtml({ track, e }) {
+export function eventHtml({ track, e }, withCoin = true) {
   const { title, body } = eventText(track, e);
   const coin = coinOf(track.symbol);
   return `<li class="ai-ev${Date.now() - e.t < 3600e3 ? ' is-new' : ''}">
     <time datetime="${new Date(e.t).toISOString()}">${esc(clock(e.t))}</time>
     <h4>${esc(title)}${statusHtml(track, e)}</h4>
     <p>${esc(body)}</p>
-    <div class="ai-tags"><button type="button" class="ai-tag is-coin" data-ai-coin="${esc(track.symbol)}" title="只看 ${esc(coin)} 的时间线">${esc(coin)}</button>${KINDS[e.kind][1].map(([t, c]) => `<span class="ai-tag is-${c}">${t}</span>`).join('')}<span class="ai-tag">合约</span></div>
+    <div class="ai-tags">${withCoin ? `<button type="button" class="ai-tag is-coin" data-ai-coin="${esc(track.symbol)}" title="只看 ${esc(coin)} 的时间线">${esc(coin)}</button>` : ''}${KINDS[e.kind][1].map(([t, c]) => `<span class="ai-tag is-${c}">${t}</span>`).join('')}<span class="ai-tag">合约</span></div>
   </li>`;
 }
 

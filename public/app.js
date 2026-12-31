@@ -24,6 +24,7 @@ import { initOverview, overviewState, updateOverview, ago, isScanOld, esc, level
 import { getStudyReads, loadStudyReads } from './creator-live.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { backtestLine, backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
+import { initCoin, loadCoin, paintCoin, showCoin } from './coin-live.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint, showPb80Last } from './pb80-live.js';
 import { loadPb80Record } from './pb80-record.js';
 
@@ -2373,6 +2374,7 @@ function renderCoinPicker() {
 function renderCoinPage() {
   renderCoinPicker();
   document.body.dataset.coinView = coinView === 'ALL' ? 'all' : 'one';
+  showCoin(coinView, coinView === 'ALL' ? '' : getStrategySymbolMap()[coinView]);
   if (lastEmaBoard) renderEmaCards(lastEmaBoard);
   renderScalpBoard();
   renderShortSignalCards();
@@ -4134,6 +4136,8 @@ setTimeout(() => pageJob('home', 15 * 60000, loadPb80Record), 45000);
 pageJob('radar', 180000, loadValuescan);
 pageJob('engine', 300000, () => loadOwnSignals());
 pageJob('coin', 300000, loadMarketSignals);
+initCoin();
+pageJob('coin', 60000, async () => { await loadCoin(); paintCoin(); });
 pageJob('money', 60000, fetchGoldPrice);
 pageJob('study', 60000, () => window.loadCreatorStudy?.());
 onPage((page, arg) => {

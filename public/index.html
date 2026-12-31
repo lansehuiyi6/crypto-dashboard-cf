@@ -296,6 +296,15 @@
     <div class="page" data-page="coin">
       <nav class="coin-picker" id="coinPicker" aria-label="选择币种"></nav>
 
+    <section class="coin-top" id="coinTop" hidden>
+      <div class="ema-board-title-row"><h2 id="coinTopName">现在什么情况</h2><span class="ema-badge" id="coinTopBadge">正在读…</span></div>
+      <div class="coin-top-grid">
+        <div class="panel"><div class="panel-header"><h2>接下来可能怎么走</h2><span data-bt="技术评级"></span></div><div class="panel-body" id="coinOutlook"></div></div>
+        <div class="panel"><div class="panel-header"><h2>资金费率和大户持仓</h2><span data-bt="资金费率"></span></div><div class="panel-body" id="coinPosition"></div></div>
+        <div class="panel"><div class="panel-header"><h2>AI 信号模拟 · 近 3 天</h2><span data-bt="AI 信号模拟"></span></div><div class="panel-body" id="coinAi"></div></div>
+      </div>
+    </section>
+
     <section class="scalp-board" id="scalpBoard">
       <div class="ema-board-header">
         <div class="ema-board-title-row">
