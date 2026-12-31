@@ -2,8 +2,12 @@
 import { LABELS } from './rating-core.js';
 
 export const HOUR = 3600 * 1000;
-// 45 个币近 2 年：出现某个评级之后，过一段时间价格更高的比例；base 是不看评级时的比例
+// 出现某个评级之后，过一段时间价格更高的比例；base 是不看评级时的比例。
+// 1h 以上：45 个币近 2 年。1m：16 个币 30 天，5m：16 个币 120 天，15m：137 个合约 68 天
 export const TFS = [
+  { tf: '1m', name: '1 分钟', short: true, ahead: '15 分钟', base: 46.6, win: [51.7, 48.6, 46.9, 44.4, 41.6], avg: [0.010, -0.002, -0.007, -0.004, -0.011] },
+  { tf: '5m', name: '5 分钟', short: true, ahead: '1 小时', base: 48.0, win: [51.7, 49.7, 48.5, 46.1, 43.9], avg: [-0.004, -0.006, -0.001, -0.006, -0.010] },
+  { tf: '15m', name: '15 分钟', short: true, ahead: '4 小时', base: 46.2, win: [48.3, 47.7, 45.8, 44.6, 42.4], avg: [-0.039, -0.010, -0.043, -0.019, 0.083] },
   { tf: '1h', name: '1 小时', ahead: '4 小时', base: 47.7, win: [50.9, 49.0, 47.0, 45.5, 47.1], avg: [-0.01, -0.02, -0.02, -0.03, 0.09] },
   { tf: '4h', name: '4 小时', ahead: '24 小时', base: 47.0, win: [49.7, 48.9, 44.2, 44.5, 46.3], avg: [-0.16, 0.00, -0.23, -0.07, 0.39] },
   { tf: '1d', name: '1 天', ahead: '3 天', base: 42.9, win: [52.1, 41.7, 39.9, 42.3, 40.8], avg: [0.59, -0.80, -0.60, -0.05, 1.05] },
@@ -38,7 +42,7 @@ export function leanOf(list) {
   return { dir: '', text: '现在没有明显方向' };
 }
 
-export const ratingNote = (t, r) => `历史上 ${t.name}「${LABELS[r.bucket]}」之后 ${t.ahead}上涨的占 ${t.win[r.bucket].toFixed(1)}%，平时 ${t.base.toFixed(1)}%；平均涨跌 ${t.avg[r.bucket] > 0 ? '+' : ''}${t.avg[r.bucket].toFixed(2)}%`;
+export const ratingNote = (t, r) => `历史上 ${t.name}「${LABELS[r.bucket]}」之后 ${t.ahead}上涨的占 ${t.win[r.bucket].toFixed(1)}%，平时 ${t.base.toFixed(1)}%；平均涨跌 ${t.avg[r.bucket] > 0 ? '+' : ''}${t.avg[r.bucket].toFixed(t.short ? 3 : 2)}%${t.short ? '，不算手续费。来回手续费约 0.08%，跟着做或反着做都不够付' : ''}`;
 
 /** 哪边多就写哪边 */
 export const sideText = (w, up = '多', dn = '空') => (w >= 0.5 ? `${up} ${(w * 100).toFixed(1)}%` : `${dn} ${((1 - w) * 100).toFixed(1)}%`);

@@ -11,6 +11,11 @@ const F = 'https://fapi.binance.com';
 const KEEP = 5 * 60 * 1000;
 const PAGE = 4;
 const cache = new Map(); // symbol → { at, ... }
+const quick = new Map(); // symbol → { at, ratings }，1m / 5m / 15m 单独每分钟更新
+const LONG = TFS.filter((t) => !t.short);
+const SHORT = TFS.filter((t) => t.short);
+const QUICK_KEEP = 50 * 1000;
+const QUICK_OLD = 4 * 60 * 1000; // 再旧就不显示，免得把几分钟前的 1 分钟评级当成现在
 const $ = (id) => document.getElementById(id);
 let now = { coin: '', symbol: '', watched: true };
 let onWatch = null;
@@ -46,7 +51,7 @@ async function read(symbol) {
     at: Date.now(),
     price: +h1.at(-1)[4],
     chg: h1.length > 24 ? (h1.at(-1)[4] / h1.at(-25)[4] - 1) * 100 : null,
-    ratings: Object.fromEntries(TFS.map((t) => [t.tf, bars[t.tf] ? rate(bars[t.tf]) : null])),
+    ratings: Object.fromEntries(LONG.map((t) => [t.tf, bars[t.tf] ? rate(bars[t.tf]) : null])),
     ranges: ranges(bars['1h'].map((b) => b.c)),
     rows: positionRows({ funding: prem && prem.nextFundingTime > 0 ? { rate: +prem.lastFundingRate, hours } : null, topPos, topAcc, all, taker, oi }),
     crowd: crowdNote(topPos, all),
@@ -74,19 +79,21 @@ const rowsHtml = (rows) => `<table class="cg-table"><tbody>${rows.map((x) => `<t
 
 function outlookHtml(d) {
   const t = TFS.find((x) => x.tf === tf);
-  const r = d.ratings[tf];
-  const lean = leanOf(TFS.map((x) => d.ratings[x.tf]));
+  const q = quick.get(now.symbol);
+  const all = { ...d.ratings, ...(q && Date.now() - q.at < QUICK_OLD ? q.ratings : {}) };
+  const r = all[tf];
+  const lean = leanOf(LONG.map((x) => d.ratings[x.tf]));
   const span = d.ranges.map((x) => `<li><small>未来 ${x.h} 小时</small><strong>${px(x.lo)} ～ ${px(x.hi)}</strong><span>${x.down.toFixed(1)}% ～ +${x.pct.toFixed(1)}%</span></li>`).join('');
-  return `<p class="co-lean"><strong class="${lean?.dir === 'up' ? 'is-long' : lean?.dir === 'down' ? 'is-short' : ''}">${lean ? lean.text : 'K 线不够，判断不了'}</strong><span>这是现在的走势，不是预测。检验过 45 个币近 2 年，接下来涨还是跌，这些指标分不出来，别只凭它开单。${now.coin === 'XAU' ? '黄金没有单独检验过。' : ''}</span></p>
+  return `<p class="co-lean"><strong class="${lean?.dir === 'up' ? 'is-long' : lean?.dir === 'down' ? 'is-short' : ''}">${lean ? lean.text : 'K 线不够，判断不了'}</strong><span>看 1 小时、4 小时和 1 天。这是现在的走势，不是预测。检验过 45 个币近 2 年，接下来涨还是跌，这些指标分不出来，别只凭它开单。${now.coin === 'XAU' ? '黄金没有单独检验过。' : ''}</span></p>
     <h3>价格大概会落在哪里</h3>
     ${span ? `<ul class="co-span">${span}</ul><p class="radar-when">按最近 7 天的波动算，检验过的 45 个币约 80% 的时候落在这个范围里，另外约 20% 会超出。新币和暴涨暴跌的币可能更不准。只说幅度，不说方向。</p>` : '<p class="radar-when">上线不满 7 天，算不了。</p>'}
     <h3>技术评级</h3>
-    <div class="signal-tabs" role="group" aria-label="评级周期">${TFS.map((x) => `<button type="button" class="tab-btn${x.tf === tf ? ' active' : ''}" aria-pressed="${x.tf === tf}" data-co-tf="${x.tf}">${x.name}${d.ratings[x.tf] ? ` · ${LABELS[d.ratings[x.tf].bucket]}` : ''}</button>`).join('')}</div>
+    <div class="co-tfs" role="group" aria-label="评级周期">${TFS.map((x) => `<button type="button" class="tab-btn${x.tf === tf ? ' active' : ''}" aria-pressed="${x.tf === tf}" data-co-tf="${x.tf}">${x.name}<b class="${all[x.tf] ? cls(all[x.tf].bucket) : ''}">${all[x.tf] ? LABELS[all[x.tf].bucket] : '…'}</b></button>`).join('')}</div>
     ${r ? `<div class="cg-row">${gauge('震荡指标', r.osc)}${gauge('综合', r)}${gauge('均线', r.ma)}</div>
     <p class="co-hist">${esc(ratingNote(t, r))}。</p>
     <details class="ema-board-help" data-co-open="rows"><summary>看 26 个指标</summary><div class="cg-lists"><div><h4>震荡指标</h4>${rowsHtml(r.rows.filter((x) => x.group === 'osc'))}</div><div><h4>均线</h4>${rowsHtml(r.rows.filter((x) => x.group === 'ma'))}</div></div>
     <p class="radar-when">按 TradingView 公开的规则自己算，用已经收盘的 K 线；它用正在走的这一根，所以数字会略有不同。<a href="https://www.tradingview.com/symbols/${encodeURIComponent(now.symbol)}.P/technicals/?exchange=BINANCE" target="_blank" rel="noopener">去 TradingView 对照</a></p></details>`
-    : '<p class="radar-when">这个周期的 K 线没读到或不够。</p>'}`;
+    : `<p class="radar-when">${t.short && !q ? '正在读这个周期的 K 线…' : '这个周期的 K 线没读到或不够，稍后自动重试。'}</p>`}`;
 }
 
 const bar = (v) => `<i class="co-bar" aria-hidden="true"><b style="width:${(v * 100).toFixed(1)}%"></b></i>`;
@@ -146,10 +153,12 @@ export function paintCoin() {
     for (const [id] of parts) $(id).innerHTML = `<p class="radar-when">${hit && hit.error ? esc(hit.error) : '正在读…'}</p>`;
     return;
   }
-  badge.textContent = `${ago(hit.at)}更新${hit.error ? `，${hit.error}` : ''} · 每 5 分钟刷新，只展示，不进共振和通知`;
+  badge.textContent = `${ago(hit.at)}更新${hit.error ? `，${hit.error}` : ''} · 1～15 分钟评级每分钟刷新，其余每 5 分钟；只展示，不进共振和通知`;
+  const focus = box.contains(document.activeElement) && document.activeElement.dataset.coTf;
   const open = new Set([...box.querySelectorAll('details[open]')].map((x) => x.dataset.coOpen));
   for (const [id, html] of parts) $(id).innerHTML = html(hit);
   box.querySelectorAll('details').forEach((x) => { x.open = open.has(x.dataset.coOpen); });
+  if (focus) box.querySelector(`[data-co-tf="${focus}"]`)?.focus({ preventScroll: true });
 }
 
 const busy = new Set();
@@ -169,12 +178,28 @@ export async function loadCoin() {
   }
 }
 
+const quickBusy = new Set();
+export async function loadQuick() {
+  const { symbol } = now;
+  const old = quick.get(symbol);
+  // 合约不存在的不读
+  if (!symbol || !cache.get(symbol)?.at || quickBusy.has(symbol) || (old && Date.now() - old.at < QUICK_KEEP)) return;
+  quickBusy.add(symbol);
+  try {
+    const got = await Promise.all(SHORT.map((t) => quiet(get(`/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${t.tf}&limit=499`))));
+    if (got.some(Boolean)) quick.set(symbol, { at: Date.now(), ratings: Object.fromEntries(SHORT.map((t, i) => [t.tf, got[i] && rate(toBars(got[i]))])) });
+  } finally {
+    quickBusy.delete(symbol);
+    if (now.symbol === symbol) paintCoin();
+  }
+}
+
 /** 切换币种时调用；symbol 为空（看全部）就收起 */
 export function showCoin(coin, symbol, watched = true) {
   if (coin !== now.coin) { more = false; $('coinWatchMsg').textContent = ''; }
   now = { coin, symbol: symbol || '', watched };
   paintCoin();
-  loadCoin();
+  loadCoin().then(loadQuick);
 }
 
 /** 不在关注列表里的币：查它在币安合约里叫什么（PEPE 实际是 1000PEPE）。查不到名单就按原名试 */

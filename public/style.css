@@ -4337,3 +4337,11 @@ body[data-coin-view="one"] #emaTempBar { display: none; }
 @media (max-width: 760px) {
   .ov-more-btn { min-height: 32px; }
 }
+
+.co-tfs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.co-tfs .tab-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; font-size: 12px; line-height: 1.4; white-space: nowrap; }
+.co-tfs b { font-size: 13px; }
+.co-tfs .tab-btn.active { background: #26364d; border-color: var(--blue); color: #fff; }
+@media (max-width: 560px), (min-width: 1180px) and (max-width: 1500px) {
+  .co-tfs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

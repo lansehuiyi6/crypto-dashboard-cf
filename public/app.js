@@ -25,7 +25,7 @@ import { initOverview, overviewState, updateOverview, ago, isScanOld, esc, level
 import { getStudyReads, loadStudyReads } from './creator-live.js';
 import { currentPage, initPages, onPage, pageJob, runPageJobs } from './pages.js';
 import { backtestLine, backtestOf, backtestTag, paintBacktestTags } from './backtest.js';
-import { initCoin, loadCoin, paintCoin, resolveCoin, showCoin } from './coin-live.js';
+import { initCoin, loadCoin, loadQuick, paintCoin, resolveCoin, showCoin } from './coin-live.js';
 import { loadPb80, pb80StripHtml, setPb80Repaint, showPb80Last } from './pb80-live.js';
 import { loadPb80Record } from './pb80-record.js';
 
@@ -4173,7 +4173,7 @@ pageJob('engine', 300000, () => loadOwnSignals());
 pageJob('coin', 300000, loadMarketSignals);
 initCoin({ watch: async (coin, symbol) => { const err = await addTempPair({ coin, symbol }, { jump: false }); if (!err) renderCoinPage(); return err; } });
 pageJob('coin', 60000, loadGuest);
-pageJob('coin', 60000, async () => { await loadCoin(); paintCoin(); });
+pageJob('coin', 60000, async () => { await loadCoin(); await loadQuick(); paintCoin(); });
 pageJob('money', 60000, fetchGoldPrice);
 pageJob('study', 60000, () => window.loadCreatorStudy?.());
 onPage((page, arg) => {

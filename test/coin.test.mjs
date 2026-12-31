@@ -54,7 +54,10 @@ test('周期打架时不说偏多偏空', () => {
   assert.equal(leanOf([r(4), r(1), r(3)]).dir, '');
   assert.equal(leanOf([r(3), r(2), r(2)]).dir, '');
   assert.equal(leanOf([null, null]), null);
-  assert.match(ratingNote(TFS[1], r(4)), /强烈看多.*46\.3%.*47\.0%/);
+  const by = (tf) => TFS.find((x) => x.tf === tf);
+  assert.match(ratingNote(by('4h'), r(4)), /强烈看多.*46\.3%.*47\.0%/);
+  assert.match(ratingNote(by('1m'), r(4)), /15 分钟上涨的占 41\.6%.*-0\.011%.*手续费/);
+  assert.deepEqual(TFS.map((x) => x.tf), ['1m', '5m', '15m', '1h', '4h', '1d']);
 });
 test('持仓读数：费率折算到 8 小时再判断，缺哪项就不显示哪项', () => {
   const two = (a, b) => [{ t: 0, v: a }, { t: 24 * HOUR, v: b }];
